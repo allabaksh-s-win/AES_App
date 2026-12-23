@@ -1,0 +1,22 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - bash download-assets.sh
+    build:
+      commands:
+        # publish only the website files (keeps docs/ and supabase/ out of the live site)
+        - mkdir -p dist
+        - cp *.html robots.txt dist/
+        - cp -r css js assets dist/
+        # connect the site to this environment's Amplify backend (URL + publishable key are public by design)
+        - sed -i "s|__AMPLIFY_BACKEND_URL__|$AMPLIFY_BACKEND_URL|g; s|__AMPLIFY_BACKEND_PUBLISHABLE_KEY__|$AMPLIFY_BACKEND_PUBLISHABLE_KEY|g" dist/js/config.js
+        # use the Amplify bridge in place of the Supabase library on every page
+        - sed -i 's|https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js|js/backend-shim.js|g' dist/*.html
+  artifacts:
+    baseDirectory: dist
+    files:
+      - '**/*'
+  cache:
+    paths: []

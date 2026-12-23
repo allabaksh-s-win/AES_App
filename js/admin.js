@@ -1,0 +1,190 @@
+(function () {
+  const cfg = window.AES_CONFIG || {};
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  const STATUSES = [["new","New"],["contacted","Contacted"],["qualified","Qualified"],["demo_booked","Demo booked"],["won","Won"],["lost","Lost"]];
+  const INTERESTS = ["Edtech - book a demo for my child","ClassSy / ExamSy (SaaS platforms)","IT services","Events & marketing","Community clubs / membership","Partnership / sponsorship","WhatsApp chat","Other"];
+  const label = v => (STATUSES.find(s => s[0] === v) || [v, v])[1];
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  const demo = new URLSearchParams(location.search).has("demo");
+  const configured = cfg.SUPABASE_URL && !cfg.SUPABASE_URL.includes("YOUR-PROJECT");
+  if (!configured && !demo) {
+    document.body.innerHTML = `<div class="login"><div class="contact-box" style="width:min(560px,92%)">
+      <h2>CRM is not connected yet</h2>
+      <p>The dashboard is installed, but it needs a free Supabase database to store leads. Takes about 15 minutes:</p>
+      <ol><li>Create a project at supabase.com</li><li>Run <code>supabase/schema.sql</code> in its SQL editor</li>
+      <li>Add your staff under Authentication &rarr; Users, then add their email to the <code>staff</code> table</li>
+      <li>Paste the Project URL and anon key into <code>js/config.js</code> and redeploy</li></ol>
+      <p>Full guide: <code>docs/CRM_SETUP.md</code> in the repo.</p>
+      <p><a class="btn" href="admin.html?demo=1">Preview dashboard with sample data</a></p>
+      <a href="index.html">&larr; Back to website</a></div></div>`;
+    return;
+  }
+
+  // Demo mode: in-memory sample data so the dashboard can be previewed with no backend. Nothing is saved.
+  function makeDemoClient() {
+    const ago = d => new Date(Date.now() - d * 864e5).toISOString(), ymd = d => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+    const T = {
+      leads: [
+        { id: "1", created_at: ago(0.1), name: "Sample Parent A", email: "parent.a@example.com", phone: "+971500000001", interest: "Edtech - book a demo for my child", message: "Interested in a phonics demo for my 6 year old.", status: "new", assigned_to: null, follow_up_date: null, source_page: "/index.html", referrer: "https://instagram.com/", utm_source: "instagram", utm_medium: "bio", utm_campaign: "phonics" },
+        { id: "2", created_at: ago(1), name: "Sample Entrepreneur B", email: "b@example.com", phone: "+971500000002", interest: "Events & marketing", message: "Want a stand at your next networking meet.", status: "contacted", assigned_to: "Team member", follow_up_date: ymd(-1), source_page: "/contact.html", referrer: null, utm_source: null, utm_medium: null, utm_campaign: null },
+        { id: "3", created_at: ago(2), name: "Sample School C", email: "c@example.com", phone: null, interest: "ClassSy / ExamSy (SaaS platforms)", message: "We would like a ClassSy demo for our school.", status: "qualified", assigned_to: "Team member", follow_up_date: ymd(3), source_page: "/classsy.html", referrer: "https://google.com/", utm_source: null, utm_medium: null, utm_campaign: null },
+        { id: "4", created_at: ago(3), name: "Sample Parent D", email: null, phone: "+971500000004", interest: "WhatsApp chat", message: "Do you have Arabic classes?", status: "demo_booked", assigned_to: null, follow_up_date: ymd(1), source_page: "/index.html", referrer: null, utm_source: "facebook", utm_medium: "ad", utm_campaign: "back-to-school" },
+        { id: "5", created_at: ago(6), name: "Sample Partner E", email: "e@example.com", phone: "+971500000005", interest: "Partnership / sponsorship", message: "Sponsorship packages please.", status: "won", assigned_to: "Team member", follow_up_date: null, source_page: "/contact.html", referrer: null, utm_source: null, utm_medium: null, utm_campaign: null },
+        { id: "6", created_at: ago(9), name: "Sample Visitor F", email: "f@example.com", phone: null, interest: "IT services", message: "Need a website quote.", status: "lost", assigned_to: null, follow_up_date: null, source_page: "/services.html", referrer: null, utm_source: null, utm_medium: null, utm_campaign: null }
+      ],
+      lead_notes: [{ id: "n1", lead_id: "2", body: "Called, asked to follow up with the price list.", author: "demo@example.com", created_at: ago(1) }],
+      site_content: [],
+      posts: [{ id: "p1", created_at: ago(2), post_date: ymd(-2), title: "Sample update: new phonics batch starting", body: "This is a demo post.\n\nSecond paragraph.", image_url: null, published: true }]
+    };
+    const urls = {};
+    const query = table => {
+      let mode = "select", patch = null, filters = [], ord = null;
+      const api = {
+        select() { mode = "select"; return api; }, limit() { return api; },
+        order(c, o) { ord = [c, o && o.ascending === false ? -1 : 1]; return api; },
+        eq(c, v) { filters.push([c, v]); return api; },
+        update(p) { mode = "update"; patch = p; return api; }, delete() { mode = "delete"; return api; },
+        insert(row) { [].concat(row).forEach(r => T[table].push({ id: "d" + Math.random().toString(36).slice(2), created_at: new Date().toISOString(), ...r })); return Promise.resolve({ data: null, error: null }); },
+        upsert(row) { [].concat(row).forEach(r => { const x = T[table].find(y => y.key === r.key); if (x) Object.assign(x, r); else T[table].push({ ...r }); }); return Promise.resolve({ data: null, error: null }); },
+        then(resolve) {
+          const m = x => filters.every(([c, v]) => x[c] === v); let data = null;
+          if (mode === "select") { data = T[table].filter(m); if (ord) data.sort((a, b) => (a[ord[0]] > b[ord[0]] ? 1 : -1) * ord[1]); }
+          if (mode === "update") T[table].filter(m).forEach(x => Object.assign(x, patch));
+          if (mode === "delete") T[table] = T[table].filter(x => !m(x));
+          resolve({ data, error: null });
+        }
+      };
+      return api;
+    };
+    const res = data => Promise.resolve({ data, error: null });
+    return {
+      from: query, rpc: () => res(true),
+      storage: { from: () => ({ upload: (path, file) => { urls[path] = URL.createObjectURL(file); return res({ path }); }, getPublicUrl: path => ({ data: { publicUrl: urls[path] } }) }) },
+      auth: { getSession: () => res({ session: { user: { email: "demo@example.com" } } }), signOut: () => res(null), signInWithPassword: () => res(null) }
+    };
+  }
+  const sb = demo ? makeDemoClient() : window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  if (demo) setTimeout(() => {
+    const b = document.createElement("div"); b.className = "demo-banner";
+    b.textContent = "DEMO MODE - sample data only, nothing is saved. Connect Supabase (docs/CRM_SETUP.md) to use real leads."; document.body.prepend(b);
+  }, 0);
+  let leads = [], current = null, me = "";
+
+  const statusOpts = sel => STATUSES.map(([v, l]) => `<option value="${v}"${v === sel ? " selected" : ""}>${l}</option>`).join("");
+  $("#f-status").innerHTML = `<option value="">All statuses</option>` + statusOpts("");
+  $("#f-interest").innerHTML = `<option value="">All interests</option>` + INTERESTS.map(i => `<option>${esc(i)}</option>`).join("");
+  $("#d-status").innerHTML = statusOpts("");
+
+  // ---- auth ----
+  async function boot() {
+    const { data } = await sb.auth.getSession();
+    if (!data.session) return show("login");
+    const { data: ok } = await sb.rpc("is_staff");
+    if (!ok) { await sb.auth.signOut(); show("login"); $("#login-msg").textContent = "This account is not authorised as staff."; return; }
+    me = data.session.user.email; $("#who").textContent = me; show("app"); load();
+    if (window.AESAdminCms) AESAdminCms.init(sb, me);
+  }
+  const show = id => { $("#login").classList.toggle("hidden", id !== "login"); $("#app").classList.toggle("hidden", id !== "app"); };
+  $("#login-form").addEventListener("submit", async e => {
+    e.preventDefault(); $("#login-msg").textContent = "";
+    const { error } = await sb.auth.signInWithPassword({ email: $("#email").value.trim(), password: $("#password").value });
+    if (error) return $("#login-msg").textContent = error.message;
+    boot();
+  });
+  $("#logout").onclick = async () => { await sb.auth.signOut(); if (demo) location.href = "index.html"; else location.reload(); };
+
+  // ---- data ----
+  async function load() {
+    const { data, error } = await sb.from("leads").select("*").order("created_at", { ascending: false }).limit(2000);
+    if (error) { alert("Could not load leads: " + error.message); return; }
+    leads = data; render();
+  }
+  const isDue = l => l.follow_up_date && l.follow_up_date <= today() && !["won", "lost"].includes(l.status);
+  const filtered = () => {
+    const q = $("#q").value.toLowerCase(), st = $("#f-status").value, it = $("#f-interest").value, due = $("#f-due").checked;
+    return leads.filter(l => (!st || l.status === st) && (!it || l.interest === it) && (!due || isDue(l)) &&
+      (!q || [l.name, l.email, l.phone, l.message, l.utm_source].join(" ").toLowerCase().includes(q)));
+  };
+  function render() {
+    const week = Date.now() - 7 * 864e5, won = leads.filter(l => l.status === "won").length;
+    $("#stats").innerHTML = [
+      [leads.length, "Total leads"], [leads.filter(l => l.status === "new").length, "New / untouched"],
+      [leads.filter(l => new Date(l.created_at) > week).length, "Last 7 days"], [leads.filter(isDue).length, "Follow-ups due"],
+      [won, "Won"], [leads.length ? Math.round(won / leads.length * 100) + "%" : "0%", "Conversion"]
+    ].map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("");
+    const rows = filtered();
+    $("#empty").classList.toggle("hidden", rows.length > 0);
+    $("#rows").innerHTML = rows.map(l => `<tr data-id="${l.id}">
+      <td>${new Date(l.created_at).toLocaleDateString()}<br><span class="muted">${new Date(l.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></td>
+      <td><b>${esc(l.name)}</b></td>
+      <td>${l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a><br>` : ""}${l.phone ? `<a target="_blank" rel="noopener" href="https://wa.me/${esc(l.phone.replace(/\D/g, ""))}">${esc(l.phone)}</a>` : ""}</td>
+      <td>${esc(l.interest || "-")}</td>
+      <td><span class="pill">${esc(l.utm_source || (l.referrer ? safeHost(l.referrer) : "direct"))}</span><br><span class="muted">${esc(l.source_page || "")}</span></td>
+      <td><select class="st">${statusOpts(l.status)}</select></td>
+      <td class="${isDue(l) ? "due" : ""}">${esc(l.follow_up_date || "-")}</td>
+      <td><button class="btn ghost sm open">Open</button></td></tr>`).join("");
+  }
+  const safeHost = u => { try { return new URL(u).hostname; } catch (e) { return "referral"; } };
+  ["#q", "#f-status", "#f-interest", "#f-due"].forEach(s => $(s).addEventListener("input", render));
+  $("#reload").onclick = load;
+
+  $("#rows").addEventListener("change", async e => {
+    if (!e.target.classList.contains("st")) return;
+    const id = e.target.closest("tr").dataset.id, status = e.target.value;
+    const { error } = await sb.from("leads").update({ status }).eq("id", id);
+    if (error) return alert(error.message);
+    leads.find(l => l.id === id).status = status; render();
+  });
+  $("#rows").addEventListener("click", e => { if (e.target.classList.contains("open")) openLead(e.target.closest("tr").dataset.id); });
+
+  // ---- detail dialog ----
+  async function openLead(id) {
+    current = leads.find(l => l.id === id); const l = current;
+    $("#d-name").textContent = l.name;
+    $("#d-info").innerHTML = [["Email", l.email], ["Phone", l.phone], ["Interest", l.interest], ["Message", l.message],
+      ["Page", l.source_page], ["Referrer", l.referrer], ["Campaign", [l.utm_source, l.utm_medium, l.utm_campaign].filter(Boolean).join(" / ")],
+      ["Received", new Date(l.created_at).toLocaleString()]].map(([k, v]) => `<span class="k">${k}</span><span>${esc(v || "-")}</span>`).join("");
+    $("#d-status").value = l.status; $("#d-assigned").value = l.assigned_to || ""; $("#d-follow").value = l.follow_up_date || "";
+    $("#d-newnote").value = ""; $("#dlg").showModal(); loadNotes();
+  }
+  async function loadNotes() {
+    const { data, error } = await sb.from("lead_notes").select("*").eq("lead_id", current.id).order("created_at");
+    $("#d-notes").innerHTML = error ? esc(error.message) : data.length ? data.map(n => `<div class="note-item">${esc(n.body)}<small>${esc(n.author || "")} &middot; ${new Date(n.created_at).toLocaleString()}</small></div>`).join("") : '<p class="muted">No notes yet.</p>';
+  }
+  $("#d-save").onclick = async () => {
+    const patch = { status: $("#d-status").value, assigned_to: $("#d-assigned").value.trim() || null, follow_up_date: $("#d-follow").value || null };
+    const { error } = await sb.from("leads").update(patch).eq("id", current.id);
+    if (error) return alert(error.message);
+    Object.assign(current, patch); render(); $("#dlg").close();
+  };
+  $("#d-addnote").onclick = async () => {
+    const body = $("#d-newnote").value.trim(); if (!body) return;
+    const { error } = await sb.from("lead_notes").insert({ lead_id: current.id, body, author: me });
+    if (error) return alert(error.message);
+    $("#d-newnote").value = ""; loadNotes();
+  };
+  $("#d-delete").onclick = async () => {
+    if (!confirm("Permanently delete this lead and its notes?")) return;
+    const { error } = await sb.from("leads").delete().eq("id", current.id);
+    if (error) return alert(error.message);
+    leads = leads.filter(l => l.id !== current.id); render(); $("#dlg").close();
+  };
+
+  // ---- CSV export (guards against spreadsheet formula injection) ----
+  $("#export").onclick = () => {
+    const cols = ["created_at","name","email","phone","interest","message","status","assigned_to","follow_up_date","source_page","referrer","utm_source","utm_medium","utm_campaign"];
+    const cell = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const csv = [cols.join(",")].concat(filtered().map(l => cols.map(c => cell(l[c])).join(","))).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
+    a.download = "aes-leads-" + today() + ".csv"; a.click();
+  };
+
+  document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+    ["leads", "content", "posts"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  }));
+  boot();
+})();
