@@ -41,3 +41,11 @@
 In **Leads (CRM)**, the export buttons use the current search/filters:
 **Export CSV**, **Export Excel** (.xlsx), and **PDF report** (summary counts
 by status/interest, follow-ups due, and the lead list).
+
+## Dashboard
+
+The admin opens on a **Dashboard** tab: greeting, lead totals (today / this
+week / untouched / follow-ups due / won), leads by status and interest,
+follow-ups due, recent leads, recent updates, and quick actions. It only
+shows data for the tabs that person is allowed to access, so Content users
+see updates and quick actions without any lead data.

@@ -24,11 +24,29 @@
 
 <div id="app" class="hidden">
   <header class="bar"><span class="admin-brand"><img class="admin-logo" src="assets/images/aes-logo.png" alt="AES Edu | Marketing | Events | Network"></span>
-    <nav class="tabs"><button data-tab="leads" class="on">Leads (CRM)</button><button data-tab="content">Website content</button><button data-tab="posts">Updates &amp; news</button><button data-tab="users" class="hidden">Users &amp; access</button></nav>
+    <nav class="tabs"><button data-tab="dashboard" class="on">Dashboard</button><button data-tab="leads">Leads (CRM)</button><button data-tab="content">Website content</button><button data-tab="posts">Updates &amp; news</button><button data-tab="users" class="hidden">Users &amp; access</button></nav>
     <span><span id="who"></span> <a class="btn ghost sm" href="index.html" target="_blank">View site</a> <button class="btn ghost sm" id="logout">Sign out</button></span></header>
 
+
+  <!-- DASHBOARD -->
+  <div class="wrap" id="tab-dashboard">
+    <div class="dash-head">
+      <div><h3 id="dash-title">Dashboard</h3><p class="muted" id="dash-sub"></p></div>
+      <button class="btn ghost sm" id="dash-refresh">Refresh</button>
+    </div>
+    <div class="stats-row" id="dash-stats"></div>
+    <div class="dash-grid">
+      <section class="dash-card" id="dash-status-card"><h4>Leads by status</h4><div id="dash-status"></div></section>
+      <section class="dash-card" id="dash-interest-card"><h4>Leads by interest</h4><div id="dash-interest"></div></section>
+      <section class="dash-card" id="dash-due-card"><h4>Follow-ups due</h4><div id="dash-due"></div></section>
+      <section class="dash-card" id="dash-recent-card"><h4>Recent leads</h4><div id="dash-recent"></div></section>
+      <section class="dash-card" id="dash-posts-card"><h4>Recent updates &amp; news</h4><div id="dash-posts"></div></section>
+      <section class="dash-card"><h4>Quick actions</h4><div class="dash-actions" id="dash-actions"></div></section>
+    </div>
+  </div>
+
   <!-- LEADS -->
-  <div class="wrap" id="tab-leads">
+  <div class="wrap hidden" id="tab-leads">
     <div class="stats-row" id="stats"></div>
     <div class="toolbar">
       <input id="q" placeholder="Search name, email, phone, message...">

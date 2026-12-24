@@ -151,14 +151,101 @@
     }
   }
   const show = id => { $("#login").classList.toggle("hidden", id !== "login"); $("#app").classList.toggle("hidden", id !== "app"); };
+  const ALL_TABS = ["dashboard", ...FEATURES.map(f => f[0])];
   function applyRoleAccess() {
+    // Dashboard is for every staff member; it only shows data for the
+    // tabs/features that person is allowed to access.
     document.querySelectorAll(".tabs button").forEach(btn =>
-      btn.classList.toggle("hidden", !myFeatures.includes(btn.dataset.tab)));
+      btn.classList.toggle("hidden", btn.dataset.tab !== "dashboard" && !myFeatures.includes(btn.dataset.tab)));
     if (myFeatures.includes("users")) loadUsers();
-    const first = FEATURES.map(f => f[0]).find(f => myFeatures.includes(f)) || "content";
-    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === first));
-    FEATURES.forEach(([f]) => $("#tab-" + f).classList.toggle("hidden", f !== first));
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "dashboard"));
+    ALL_TABS.forEach(tab => $("#tab-" + tab).classList.toggle("hidden", tab !== "dashboard"));
+    renderDashboard();
   }
+  function goTab(tab) {
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
+    ALL_TABS.forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== tab));
+    if (tab === "dashboard") renderDashboard();
+    if (tab === "users") loadUsers();
+  }
+
+  // ---- Dashboard overview ----
+  async function renderDashboard() {
+    const title = $("#dash-title"); if (!title) return;
+    const hour = new Date().getHours();
+    title.textContent = (hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening") +
+      (me ? ", " + me.split("@")[0] : "");
+    $("#dash-sub").textContent = new Date().toLocaleDateString(undefined,
+      { weekday: "long", day: "numeric", month: "long", year: "numeric" }) +
+      "  |  " + ROLE_LABELS[myRole] + "  |  Tabs: " + myFeatures.join(", ");
+
+    const hasLeads = myFeatures.includes("leads");
+    ["dash-status-card", "dash-interest-card", "dash-due-card", "dash-recent-card"]
+      .forEach(id => $("#" + id).classList.toggle("hidden", !hasLeads));
+    $("#dash-posts-card").classList.toggle("hidden", !myFeatures.includes("posts"));
+
+    if (hasLeads) {
+      const weekAgo = Date.now() - 7 * 864e5;
+      const stats = [
+        [leads.length, "Total leads"],
+        [leads.filter(l => (l.created_at || "").slice(0, 10) === today()).length, "New today"],
+        [leads.filter(l => new Date(l.created_at) >= weekAgo).length, "New this week"],
+        [leads.filter(l => l.status === "new").length, "New / untouched"],
+        [leads.filter(isDue).length, "Follow-ups due"],
+        [leads.filter(l => l.status === "won").length, "Won"]
+      ];
+      $("#dash-stats").innerHTML = stats.map(([n, s]) => `<div><b>${n}</b><span>${s}</span></div>`).join("");
+
+      const bars = (rows, el) => {
+        const max = Math.max(1, ...rows.map(r => r[1]));
+        el.innerHTML = rows.length ? rows.map(([name, n]) =>
+          `<div class="dash-bar"><span>${esc(name)}</span><span class="track"><span class="fill" style="display:block;width:${Math.round(n / max * 100)}%"></span></span><b>${n}</b></div>`).join("")
+          : '<p class="muted">No leads yet.</p>';
+      };
+      bars(STATUSES.map(([v, l]) => [l, leads.filter(x => x.status === v).length]).filter(r => r[1]), $("#dash-status"));
+      const byInterest = {};
+      leads.forEach(l => { const k = l.interest || "(blank)"; byInterest[k] = (byInterest[k] || 0) + 1; });
+      bars(Object.entries(byInterest).sort((a, b) => b[1] - a[1]).slice(0, 6), $("#dash-interest"));
+
+      const due = leads.filter(isDue).sort((a, b) => a.follow_up_date.localeCompare(b.follow_up_date)).slice(0, 8);
+      $("#dash-due").innerHTML = due.length ? due.map(l =>
+        `<div class="dash-item"><button data-lead="${esc(l.id)}">${esc(l.name || "(no name)")}</button><span class="due">${esc(l.follow_up_date)}</span></div>`).join("")
+        : '<p class="muted">Nothing due. All caught up.</p>';
+      $("#dash-recent").innerHTML = leads.slice(0, 8).map(l =>
+        `<div class="dash-item"><button data-lead="${esc(l.id)}">${esc(l.name || "(no name)")}</button><span class="muted">${esc(label(l.status))} | ${esc((l.created_at || "").slice(0, 10))}</span></div>`).join("")
+        || '<p class="muted">No leads yet.</p>';
+    } else {
+      $("#dash-stats").innerHTML = "";
+    }
+
+    if (myFeatures.includes("posts")) {
+      const { data, error } = await sb.from("posts").select("*").order("post_date", { ascending: false }).limit(5);
+      $("#dash-posts").innerHTML = error ? `<p class="muted">${esc(error.message)}</p>`
+        : (data || []).length ? data.map(post =>
+          `<div class="dash-item"><span>${esc(post.title)}</span><span class="muted">${esc(post.post_date || "")} | ${post.published ? "Published" : "Draft"}</span></div>`).join("")
+        : '<p class="muted">No updates yet.</p>';
+    }
+
+    const actions = [];
+    if (hasLeads) actions.push(["leads", "Open Leads (CRM)"], ["__excel", "Export Excel"], ["__pdf", "PDF report"]);
+    if (myFeatures.includes("content")) actions.push(["content", "Edit website content"]);
+    if (myFeatures.includes("posts")) actions.push(["posts", "Add an update"]);
+    if (myFeatures.includes("users")) actions.push(["users", "Manage users & access"]);
+    actions.push(["__site", "View live website"]);
+    $("#dash-actions").innerHTML = actions.map(([go, text]) =>
+      `<button class="btn ghost sm" data-go="${go}">${text}</button>`).join("");
+  }
+  $("#dash-refresh").addEventListener("click", async () => { if (canSeeLeads()) await load(); renderDashboard(); });
+  $("#tab-dashboard").addEventListener("click", e => {
+    const leadBtn = e.target.closest("[data-lead]");
+    if (leadBtn) return openLead(leadBtn.dataset.lead);
+    const go = e.target.closest("[data-go]")?.dataset.go;
+    if (!go) return;
+    if (go === "__excel") $("#export-excel").click();
+    else if (go === "__pdf") $("#export-pdf").click();
+    else if (go === "__site") window.open("index.html", "_blank");
+    else goTab(go);
+  });
 
   // ---- Users & access (Super Admin only; enforced by database policies) ----
   const umsg = (t, err) => { const m = $("#u-msg"); if (m) { m.textContent = t; m.className = "form-msg " + (err ? "err" : "ok"); } };
@@ -279,7 +366,7 @@
   async function load() {
     const { data, error } = await sb.from("leads").select("*").order("created_at", { ascending: false }).limit(2000);
     if (error) { alert("Could not load leads: " + error.message); return; }
-    leads = data; render();
+    leads = data; render(); renderDashboard();
   }
   const isDue = l => l.follow_up_date && l.follow_up_date <= today() && !["won", "lost"].includes(l.status);
   const filtered = () => {
@@ -384,10 +471,7 @@
     ]);
   };
 
-  document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
-    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
-    ["leads", "content", "posts", "users"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
-    if (b.dataset.tab === "users") loadUsers();
-  }));
+  document.querySelectorAll(".tabs button").forEach(b =>
+    b.addEventListener("click", () => goTab(b.dataset.tab)));
   boot();
 })();
