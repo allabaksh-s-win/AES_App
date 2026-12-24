@@ -2,15 +2,32 @@
 
 1. Upload this folder to a NEW GitHub repository (main branch).
 2. In AWS Amplify, create a new app from that repository, branch main.
-3. Wait for the build to show Succeeded (it runs the migration and publishes the site).
-4. Authentication console: create the 3 staff users (Add user, set password).
-5. Copy each staff user's ID (the long string under their email) into the SQL Editor, then run:
+3. Wait for the build to show Succeeded (it runs the migrations and publishes the site).
+   - If the live site does not change after a successful deployment, check
+     **Deployments > Active deployment**: auto-promotion may be off. Promote the
+     newest deployment, or enable auto-promote for the production environment.
+4. Authentication > Users: create the 3 users (Add user, set password) and make
+   sure each one is **verified/active** (unverified users cannot sign in):
+   - Allabaksh — allabaksh.s.win@gmail.com
+   - Ayesha — ayesha.s@aesempowers.com
+   - Support — support@aesempowers.com
+5. Copy each user's ID (the long string under their email) into
+   `database/2_add_staff_users.sql`, then run it in the SQL Editor
+   (production branch). This sets their access level in `public.staff`:
 
-   insert into public.staff (user_id, email, role) values
-     ('PASTE_ID_FOR_ALLABAKSH', 'allabaksh.s.win@gmail.com', 'admin'),
-     ('PASTE_ID_FOR_AYESHA', 'ayesha.s@aesempowers.com', 'staff'),
-     ('PASTE_ID_FOR_SUPPORT', 'support@aesempowers.com', 'staff');
+   | Person | Role | Access |
+   | --- | --- | --- |
+   | Allabaksh | `super_admin` | Full: Leads (CRM) + Website content + Updates |
+   | Ayesha | `admin` | Full: Leads (CRM) + Website content + Updates |
+   | Support | `content` | Website content + Updates only (no lead data) |
 
-6. Open /admin.html on the new site, sign in, check leads load.
+   Access is enforced by database row-level security, not just by hiding tabs.
+   To change someone later, update their `role` in `public.staff` in the SQL
+   Editor, e.g. `update public.staff set role = 'admin' where email = '...';`
+   To remove access, delete their `public.staff` row (and/or disable the
+   Authentication user).
+6. Open /admin.html on the new site, sign in as each user, and check:
+   - Allabaksh/Ayesha see Leads, Website content and Updates.
+   - Support sees Website content and Updates only.
 7. Submit a test enquiry from the contact page; it should appear in the CRM.
 8. Only then point the custom domain at this app.

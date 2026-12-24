@@ -81,7 +81,13 @@
     const toDelete = keys.filter(k => dirty[k] === byKey[k].default);
     const toSave = keys.filter(k => !toDelete.includes(k)).map(k => ({ key: k, value: dirty[k], updated_at: new Date().toISOString(), updated_by: me }));
     try {
-      if (toSave.length) { const { error } = await sb.from("site_content").upsert(toSave); if (error) throw error; }
+      // Insert new keys / update existing keys (the Amplify bridge has no upsert).
+      for (const row of toSave) {
+        const q = row.key in saved
+          ? sb.from("site_content").update(row).eq("key", row.key)
+          : sb.from("site_content").insert(row);
+        const { error } = await q; if (error) throw error;
+      }
       for (const k of toDelete) { const { error } = await sb.from("site_content").delete().eq("key", k); if (error) throw error; }
       toSave.forEach(r => { saved[r.key] = r.value; }); toDelete.forEach(k => { delete saved[k]; });
       dirty = {}; document.querySelectorAll(".fld.dirty").forEach(d => d.classList.remove("dirty"));

@@ -1,12 +1,3 @@
--- Step 0: replace the older staff table (keyed by email) with the user-ID version.
--- The table is empty and nothing depends on it yet, so this is safe on the existing database.
-drop policy if exists "staff manage leads" on public.leads;
-drop policy if exists "staff manage notes" on public.lead_notes;
-drop policy if exists "staff manage posts" on public.posts;
-drop policy if exists "staff manage content" on public.site_content;
-drop policy if exists "staff read own row" on public.staff;
-drop table if exists public.staff cascade;
-
 -- AES Empowers CRM: tables + row-level security (runs on every deploy via Amplify)
 
 create extension if not exists pgcrypto;
@@ -62,7 +53,8 @@ create table if not exists public.site_content (
 create table if not exists public.staff (
   user_id text primary key,
   email text not null,
-  role text not null default 'staff'
+  role text not null default 'content'
+    check (role in ('super_admin','admin','content','staff'))
 );
 
 alter table public.leads enable row level security;
@@ -82,16 +74,18 @@ create policy "public can submit lead" on public.leads
   for insert to anon, authenticated with check (true);
 
 drop policy if exists "staff manage leads" on public.leads;
-create policy "staff manage leads" on public.leads
+drop policy if exists "admin manage leads" on public.leads;
+create policy "admin manage leads" on public.leads
   for all to authenticated
-  using (exists (select 1 from public.staff s where s.user_id = (select auth.uid())))
-  with check (exists (select 1 from public.staff s where s.user_id = (select auth.uid())));
+  using (exists (select 1 from public.staff s where s.user_id = (select auth.uid()) and s.role in ('super_admin','admin')))
+  with check (exists (select 1 from public.staff s where s.user_id = (select auth.uid()) and s.role in ('super_admin','admin')));
 
 drop policy if exists "staff manage notes" on public.lead_notes;
-create policy "staff manage notes" on public.lead_notes
+drop policy if exists "admin manage notes" on public.lead_notes;
+create policy "admin manage notes" on public.lead_notes
   for all to authenticated
-  using (exists (select 1 from public.staff s where s.user_id = (select auth.uid())))
-  with check (exists (select 1 from public.staff s where s.user_id = (select auth.uid())));
+  using (exists (select 1 from public.staff s where s.user_id = (select auth.uid()) and s.role in ('super_admin','admin')))
+  with check (exists (select 1 from public.staff s where s.user_id = (select auth.uid()) and s.role in ('super_admin','admin')));
 
 -- Public website reads published posts and site content; only staff change them
 drop policy if exists "public reads published posts" on public.posts;
@@ -99,20 +93,22 @@ create policy "public reads published posts" on public.posts
   for select to anon, authenticated using (published = true);
 
 drop policy if exists "staff manage posts" on public.posts;
-create policy "staff manage posts" on public.posts
+drop policy if exists "content manage posts" on public.posts;
+create policy "content manage posts" on public.posts
   for all to authenticated
-  using (exists (select 1 from public.staff s where s.user_id = (select auth.uid())))
-  with check (exists (select 1 from public.staff s where s.user_id = (select auth.uid())));
+  using (exists (select 1 from public.staff s where s.user_id = (select auth.uid()) and s.role in ('super_admin','admin','content','staff')))
+  with check (exists (select 1 from public.staff s where s.user_id = (select auth.uid()) and s.role in ('super_admin','admin','content','staff')));
 
 drop policy if exists "anyone can read content" on public.site_content;
 create policy "anyone can read content" on public.site_content
   for select to anon, authenticated using (true);
 
 drop policy if exists "staff manage content" on public.site_content;
-create policy "staff manage content" on public.site_content
+drop policy if exists "content manage content" on public.site_content;
+create policy "content manage content" on public.site_content
   for all to authenticated
-  using (exists (select 1 from public.staff s where s.user_id = (select auth.uid())))
-  with check (exists (select 1 from public.staff s where s.user_id = (select auth.uid())));
+  using (exists (select 1 from public.staff s where s.user_id = (select auth.uid()) and s.role in ('super_admin','admin','content','staff')))
+  with check (exists (select 1 from public.staff s where s.user_id = (select auth.uid()) and s.role in ('super_admin','admin','content','staff')));
 
 -- Table permissions (needed in addition to the policies)
 grant insert on public.leads to anon, authenticated;

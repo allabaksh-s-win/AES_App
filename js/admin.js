@@ -83,7 +83,13 @@
     const b = document.createElement("div"); b.className = "demo-banner";
     b.textContent = "DEMO MODE - sample data only, nothing is saved. Connect Supabase (docs/CRM_SETUP.md) to use real leads."; document.body.prepend(b);
   }, 0);
-  let leads = [], current = null, me = "";
+  let leads = [], current = null, me = "", myRole = "";
+  // Access levels (enforced in the database by row-level security; the UI
+  // hiding below is only for clarity):
+  //   super_admin, admin -> Leads (CRM) + Website content + Updates
+  //   content, staff     -> Website content + Updates only (no lead data)
+  const ROLE_LABELS = { super_admin: "Super Admin", admin: "Admin", content: "Content", staff: "Staff" };
+  const canSeeLeads = () => ["super_admin", "admin"].includes(myRole);
 
   const statusOpts = sel => STATUSES.map(([v, l]) => `<option value="${v}"${v === sel ? " selected" : ""}>${l}</option>`).join("");
   $("#f-status").innerHTML = `<option value="">All statuses</option>` + statusOpts("");
@@ -96,9 +102,21 @@
       const { data, error } = await sb.auth.getSession();
       if (error) throw new Error(error.message || "Could not check your session.");
       if (!data || !data.session) return show("login");
-      const { data: ok } = await sb.rpc("is_staff");
-      if (!ok) { await sb.auth.signOut(); show("login"); $("#login-msg").textContent = "This account is not authorised as staff."; return; }
-      me = data.session.user.email; $("#who").textContent = me; show("app"); load();
+      // Authorisation + access level come from the public.staff table:
+      // the signed-in user's id must have a row there, with a role.
+      let role = demo ? "super_admin" : "";
+      if (!demo) {
+        const { data: rows, error: staffError } = await sb.from("staff").select("*").eq("user_id", data.session.user.id);
+        if (staffError) throw new Error(staffError.message || "Could not check staff access.");
+        role = rows && rows[0] ? String(rows[0].role || "staff").toLowerCase() : "";
+      }
+      if (!ROLE_LABELS[role]) { await sb.auth.signOut(); show("login"); $("#login-msg").textContent = "This account is not authorised as staff."; return; }
+      myRole = role;
+      me = data.session.user.email;
+      $("#who").textContent = me + " (" + ROLE_LABELS[myRole] + ")";
+      show("app");
+      applyRoleAccess();
+      if (canSeeLeads()) load();
       if (window.AESAdminCms) AESAdminCms.init(sb, me);
     } catch (err) {
       // Always fall back to the sign-in form instead of a blank page.
@@ -108,6 +126,17 @@
     }
   }
   const show = id => { $("#login").classList.toggle("hidden", id !== "login"); $("#app").classList.toggle("hidden", id !== "app"); };
+  function applyRoleAccess() {
+    const leadsTabBtn = document.querySelector('.tabs button[data-tab="leads"]');
+    if (canSeeLeads()) {
+      if (leadsTabBtn) leadsTabBtn.classList.remove("hidden");
+      return;
+    }
+    // Content/Staff: no CRM. Hide the Leads tab and open Website content.
+    if (leadsTabBtn) leadsTabBtn.classList.add("hidden");
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "content"));
+    ["leads", "content", "posts"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== "content"));
+  }
   $("#login-form").addEventListener("submit", async e => {
     e.preventDefault(); $("#login-msg").textContent = "";
     try {
