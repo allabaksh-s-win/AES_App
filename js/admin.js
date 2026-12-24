@@ -128,6 +128,10 @@
   const show = id => { $("#login").classList.toggle("hidden", id !== "login"); $("#app").classList.toggle("hidden", id !== "app"); };
   function applyRoleAccess() {
     const leadsTabBtn = document.querySelector('.tabs button[data-tab="leads"]');
+    const usersTabBtn = document.querySelector('.tabs button[data-tab="users"]');
+    // Only the Super Admin manages users/access levels.
+    if (usersTabBtn) usersTabBtn.classList.toggle("hidden", myRole !== "super_admin");
+    if (myRole === "super_admin") loadUsers();
     if (canSeeLeads()) {
       if (leadsTabBtn) leadsTabBtn.classList.remove("hidden");
       return;
@@ -135,8 +139,51 @@
     // Content/Staff: no CRM. Hide the Leads tab and open Website content.
     if (leadsTabBtn) leadsTabBtn.classList.add("hidden");
     document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "content"));
-    ["leads", "content", "posts"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== "content"));
+    ["leads", "content", "posts", "users"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== "content"));
   }
+
+  // ---- Users & access (Super Admin only; enforced by database policies) ----
+  const umsg = (t, err) => { const m = $("#u-msg"); if (m) { m.textContent = t; m.className = "form-msg " + (err ? "err" : "ok"); } };
+  async function loadUsers() {
+    if (demo) { $("#u-rows").innerHTML = '<tr><td colspan="4" class="muted">User management is not available in demo mode.</td></tr>'; return; }
+    const { data, error } = await sb.from("staff").select("*").order("email");
+    if (error) return umsg("Could not load users: " + error.message, true);
+    const roleOpts = sel => [["super_admin", "Super Admin (full + user management)"],
+      ["admin", "Admin (full access)"], ["content", "Content (content + updates only)"]]
+      .map(([v, l]) => `<option value="${v}"${v === sel || (sel === "staff" && v === "content") ? " selected" : ""}>${l}</option>`).join("");
+    $("#u-rows").innerHTML = (data || []).map(u => {
+      const isMe = u.email === me;
+      return `<tr data-id="${esc(u.user_id)}"><td>${esc(u.email)}${isMe ? " (you)" : ""}</td>
+        <td><select class="u-role" ${isMe ? "disabled" : ""}>${roleOpts(u.role)}</select></td>
+        <td><button class="btn sm u-save" ${isMe ? "disabled" : ""}>Save</button></td>
+        <td><button class="btn ghost sm danger u-remove" ${isMe ? "disabled" : ""}>Remove access</button></td></tr>`;
+    }).join("") || '<tr><td colspan="4" class="muted">No staff users yet.</td></tr>';
+  }
+  $("#u-rows").addEventListener("click", async e => {
+    const tr = e.target.closest("tr[data-id]"); if (!tr) return;
+    const userId = tr.dataset.id, email = tr.querySelector("td").textContent;
+    if (e.target.classList.contains("u-save")) {
+      const role = tr.querySelector(".u-role").value;
+      const { error } = await sb.from("staff").update({ role }).eq("user_id", userId);
+      if (error) return umsg("Could not update: " + error.message, true);
+      umsg(`Updated ${email} to ${ROLE_LABELS[role]}. They should sign out and back in to see the change.`);
+      loadUsers();
+    } else if (e.target.classList.contains("u-remove")) {
+      if (!confirm(`Remove admin access for ${email}? Their login account stays in Amplify Authentication, but they will no longer be authorised as staff.`)) return;
+      const { error } = await sb.from("staff").delete().eq("user_id", userId);
+      if (error) return umsg("Could not remove: " + error.message, true);
+      umsg(`Removed access for ${email}.`);
+      loadUsers();
+    }
+  });
+  $("#u-add").addEventListener("submit", async e => {
+    e.preventDefault();
+    const row = { user_id: $("#u-new-id").value.trim(), email: $("#u-new-email").value.trim(), role: $("#u-new-role").value };
+    const { error } = await sb.from("staff").insert(row);
+    if (error) return umsg("Could not add: " + error.message + " (if this user already has access, change their level in the list above instead)", true);
+    umsg(`Added ${row.email} as ${ROLE_LABELS[row.role]}.`);
+    e.target.reset(); loadUsers();
+  });
   $("#login-form").addEventListener("submit", async e => {
     e.preventDefault(); $("#login-msg").textContent = "";
     try {
@@ -237,9 +284,32 @@
     a.download = "aes-leads-" + today() + ".csv"; a.click();
   };
 
+  // ---- Excel + PDF report (respect the current search/filters) ----
+  $("#export-excel").onclick = () => {
+    if (window.AESExport) AESExport.excel(filtered());
+  };
+  $("#export-pdf").onclick = () => {
+    if (!window.AESExport) return;
+    const rows = filtered();
+    const countBy = key => {
+      const counts = {};
+      rows.forEach(l => { const k = l[key] || "(blank)"; counts[k] = (counts[k] || 0) + 1; });
+      return Object.entries(counts).sort((a, b) => b[1] - a[1])
+        .map(([k, v]) => `${k}: ${v}`).join(", ") || "none";
+    };
+    AESExport.pdf(rows, [
+      ["Total leads (all)", leads.length],
+      ["Leads in this report (current filters)", rows.length],
+      ["Follow-ups due", rows.filter(isDue).length],
+      ["By status", countBy("status")],
+      ["By interest", countBy("interest")]
+    ]);
+  };
+
   document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
     document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
-    ["leads", "content", "posts"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+    ["leads", "content", "posts", "users"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+    if (b.dataset.tab === "users") loadUsers();
   }));
   boot();
 })();

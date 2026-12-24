@@ -22,12 +22,20 @@
    | Support | `content` | Website content + Updates only (no lead data) |
 
    Access is enforced by database row-level security, not just by hiding tabs.
-   To change someone later, update their `role` in `public.staff` in the SQL
-   Editor, e.g. `update public.staff set role = 'admin' where email = '...';`
-   To remove access, delete their `public.staff` row (and/or disable the
-   Authentication user).
+   After this first setup, the Super Admin can change access levels from the
+   admin page itself (**Users & access** tab): change a role (for example
+   Support from Content to Admin), add a person, or remove access. Creating
+   login accounts and passwords still happens in Amplify > Authentication.
+   The Super Admin cannot change or remove their own access from the page,
+   so they cannot lock themselves out.
 6. Open /admin.html on the new site, sign in as each user, and check:
    - Allabaksh/Ayesha see Leads, Website content and Updates.
    - Support sees Website content and Updates only.
 7. Submit a test enquiry from the contact page; it should appear in the CRM.
 8. Only then point the custom domain at this app.
+
+## Exports and reports
+
+In **Leads (CRM)**, the export buttons use the current search/filters:
+**Export CSV**, **Export Excel** (.xlsx), and **PDF report** (summary counts
+by status/interest, follow-ups due, and the lead list).
