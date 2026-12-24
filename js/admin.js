@@ -83,13 +83,20 @@
     const b = document.createElement("div"); b.className = "demo-banner";
     b.textContent = "DEMO MODE - sample data only, nothing is saved. Connect Supabase (docs/CRM_SETUP.md) to use real leads."; document.body.prepend(b);
   }, 0);
-  let leads = [], current = null, me = "", myRole = "";
-  // Access levels (enforced in the database by row-level security; the UI
-  // hiding below is only for clarity):
-  //   super_admin, admin -> Leads (CRM) + Website content + Updates
-  //   content, staff     -> Website content + Updates only (no lead data)
+  let leads = [], current = null, me = "", myRole = "", myFeatures = [];
+  // Access levels + per-user tabs/features (enforced in the database by
+  // row-level security; the UI hiding below is only for clarity).
+  // Role defaults: super_admin = all tabs, admin = leads/content/posts,
+  // content/staff = content/posts. The Super Admin can tick exact tabs
+  // per person in Users & access (stored in staff.permissions).
   const ROLE_LABELS = { super_admin: "Super Admin", admin: "Admin", content: "Content", staff: "Staff" };
-  const canSeeLeads = () => ["super_admin", "admin"].includes(myRole);
+  const FEATURES = [["leads", "Leads (CRM)"], ["content", "Website content"],
+    ["posts", "Updates & news"], ["users", "Users & access"]];
+  const roleFeatures = role => role === "super_admin" ? FEATURES.map(f => f[0])
+    : role === "admin" ? ["leads", "content", "posts"] : ["content", "posts"];
+  const effectiveFeatures = u => u.role === "super_admin" ? FEATURES.map(f => f[0])
+    : Array.isArray(u.permissions) ? u.permissions : roleFeatures(u.role);
+  const canSeeLeads = () => myFeatures.includes("leads");
 
   const statusOpts = sel => STATUSES.map(([v, l]) => `<option value="${v}"${v === sel ? " selected" : ""}>${l}</option>`).join("");
   $("#f-status").innerHTML = `<option value="">All statuses</option>` + statusOpts("");
@@ -104,20 +111,23 @@
       if (!data || !data.session) return show("login");
       // Authorisation + access level come from the public.staff table:
       // the signed-in user's id must have a row there, with a role.
-      let role = demo ? "super_admin" : "";
+      let role = demo ? "super_admin" : "", staffRow = null;
       if (!demo) {
         const { data: rows, error: staffError } = await sb.from("staff").select("*").eq("user_id", data.session.user.id);
         if (staffError) throw new Error(staffError.message || "Could not check staff access.");
-        role = rows && rows[0] ? String(rows[0].role || "staff").toLowerCase() : "";
+        staffRow = rows && rows[0] ? rows[0] : null;
+        role = staffRow ? String(staffRow.role || "staff").toLowerCase() : "";
       }
       if (!ROLE_LABELS[role]) { await sb.auth.signOut(); show("login"); $("#login-msg").textContent = "This account is not authorised as staff."; return; }
       myRole = role;
+      myFeatures = demo ? FEATURES.map(f => f[0]) : effectiveFeatures({ ...staffRow, role });
       me = data.session.user.email;
       $("#who").textContent = me + " (" + ROLE_LABELS[myRole] + ")";
       show("app");
       applyRoleAccess();
       if (canSeeLeads()) load();
-      if (window.AESAdminCms) AESAdminCms.init(sb, me);
+      if (window.AESAdminCms && (myFeatures.includes("content") || myFeatures.includes("posts")))
+        AESAdminCms.init(sb, me, myFeatures);
     } catch (err) {
       // Always fall back to the sign-in form instead of a blank page.
       console.error("AES admin session check failed:", err);
@@ -127,44 +137,45 @@
   }
   const show = id => { $("#login").classList.toggle("hidden", id !== "login"); $("#app").classList.toggle("hidden", id !== "app"); };
   function applyRoleAccess() {
-    const leadsTabBtn = document.querySelector('.tabs button[data-tab="leads"]');
-    const usersTabBtn = document.querySelector('.tabs button[data-tab="users"]');
-    // Only the Super Admin manages users/access levels.
-    if (usersTabBtn) usersTabBtn.classList.toggle("hidden", myRole !== "super_admin");
-    if (myRole === "super_admin") loadUsers();
-    if (canSeeLeads()) {
-      if (leadsTabBtn) leadsTabBtn.classList.remove("hidden");
-      return;
-    }
-    // Content/Staff: no CRM. Hide the Leads tab and open Website content.
-    if (leadsTabBtn) leadsTabBtn.classList.add("hidden");
-    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "content"));
-    ["leads", "content", "posts", "users"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== "content"));
+    document.querySelectorAll(".tabs button").forEach(btn =>
+      btn.classList.toggle("hidden", !myFeatures.includes(btn.dataset.tab)));
+    if (myFeatures.includes("users")) loadUsers();
+    const first = FEATURES.map(f => f[0]).find(f => myFeatures.includes(f)) || "content";
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === first));
+    FEATURES.forEach(([f]) => $("#tab-" + f).classList.toggle("hidden", f !== first));
   }
 
   // ---- Users & access (Super Admin only; enforced by database policies) ----
   const umsg = (t, err) => { const m = $("#u-msg"); if (m) { m.textContent = t; m.className = "form-msg " + (err ? "err" : "ok"); } };
   async function loadUsers() {
-    if (demo) { $("#u-rows").innerHTML = '<tr><td colspan="4" class="muted">User management is not available in demo mode.</td></tr>'; return; }
+    if (demo) { $("#u-rows").innerHTML = '<tr><td colspan="5" class="muted">User management is not available in demo mode.</td></tr>'; return; }
     const { data, error } = await sb.from("staff").select("*").order("email");
     if (error) return umsg("Could not load users: " + error.message, true);
-    const roleOpts = sel => [["super_admin", "Super Admin (full + user management)"],
-      ["admin", "Admin (full access)"], ["content", "Content (content + updates only)"]]
+    const roleOpts = sel => [["super_admin", "Super Admin"], ["admin", "Admin"], ["content", "Content"]]
       .map(([v, l]) => `<option value="${v}"${v === sel || (sel === "staff" && v === "content") ? " selected" : ""}>${l}</option>`).join("");
+    const permBoxes = u => {
+      const feats = effectiveFeatures(u), lock = u.email === me || u.role === "super_admin";
+      return `<div class="u-perms">` + FEATURES.map(([v, l]) =>
+        `<label><input type="checkbox" class="u-perm" value="${v}"${feats.includes(v) ? " checked" : ""}${lock ? " disabled" : ""}> ${l}</label>`).join("") + "</div>";
+    };
     $("#u-rows").innerHTML = (data || []).map(u => {
       const isMe = u.email === me;
       return `<tr data-id="${esc(u.user_id)}"><td>${esc(u.email)}${isMe ? " (you)" : ""}</td>
         <td><select class="u-role" ${isMe ? "disabled" : ""}>${roleOpts(u.role)}</select></td>
+        <td>${permBoxes(u)}</td>
         <td><button class="btn sm u-save" ${isMe ? "disabled" : ""}>Save</button></td>
         <td><button class="btn ghost sm danger u-remove" ${isMe ? "disabled" : ""}>Remove access</button></td></tr>`;
-    }).join("") || '<tr><td colspan="4" class="muted">No staff users yet.</td></tr>';
+    }).join("") || '<tr><td colspan="5" class="muted">No staff users yet.</td></tr>';
   }
   $("#u-rows").addEventListener("click", async e => {
     const tr = e.target.closest("tr[data-id]"); if (!tr) return;
     const userId = tr.dataset.id, email = tr.querySelector("td").textContent;
     if (e.target.classList.contains("u-save")) {
       const role = tr.querySelector(".u-role").value;
-      const { error } = await sb.from("staff").update({ role }).eq("user_id", userId);
+      const permissions = role === "super_admin" ? FEATURES.map(f => f[0])
+        : [...tr.querySelectorAll(".u-perm:checked")].map(x => x.value);
+      if (!permissions.length) return umsg("Choose at least one tab/feature for this user, or remove their access.", true);
+      const { error } = await sb.from("staff").update({ role, permissions }).eq("user_id", userId);
       if (error) return umsg("Could not update: " + error.message, true);
       umsg(`Updated ${email} to ${ROLE_LABELS[role]}. They should sign out and back in to see the change.`);
       loadUsers();
@@ -175,6 +186,29 @@
       umsg(`Removed access for ${email}.`);
       loadUsers();
     }
+  });
+  // Role presets tick the matching tabs; the Super Admin can then adjust.
+  $("#u-create-role").addEventListener("change", e => {
+    const feats = roleFeatures(e.target.value);
+    document.querySelectorAll("#u-create-perms input").forEach(x => { x.checked = feats.includes(x.value); });
+  });
+  $("#u-create").addEventListener("submit", async e => {
+    e.preventDefault();
+    const name = $("#u-create-name").value.trim(), email = $("#u-create-email").value.trim();
+    const password = $("#u-create-password").value, role = $("#u-create-role").value;
+    const permissions = role === "super_admin" ? FEATURES.map(f => f[0])
+      : [...document.querySelectorAll("#u-create-perms input:checked")].map(x => x.value);
+    if (!permissions.length) return umsg("Choose at least one tab/feature for the new user.", true);
+    umsg("Creating user...");
+    const { data, error } = await sb.auth.createUser({ name, email, password });
+    if (error) return umsg("Could not create user: " + error.message, true);
+    const { error: staffError } = await sb.from("staff")
+      .insert({ user_id: data.user.id, email, role, permissions });
+    if (staffError) return umsg(`Login account created for ${email}, but access could not be saved: ${staffError.message}. Add them with the form below using their user ID from Amplify > Authentication.`, true);
+    umsg(`Created ${email} as ${ROLE_LABELS[role]} with tabs: ${permissions.join(", ")}. Share the temporary password securely; they may need to verify their email before first sign-in.`);
+    e.target.reset();
+    document.querySelectorAll("#u-create-perms input").forEach(x => { x.checked = ["content", "posts"].includes(x.value); });
+    loadUsers();
   });
   $("#u-add").addEventListener("submit", async e => {
     e.preventDefault();

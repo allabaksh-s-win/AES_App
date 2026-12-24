@@ -96,6 +96,33 @@
             return { data: {}, error: null };
           }).catch(function (e) { return { data: null, error: errorOf(e) }; });
         },
+        // Create a login account for someone else (Super Admin "Create user").
+        // Uses a direct auth request so the new account's session is NOT
+        // stored and the signed-in admin stays signed in.
+        createUser: function (cred) {
+          var base = String(url || "").replace(/\/+$/, "");
+          return fetch(base + "/auth/sign-up/email", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "apikey": key },
+            body: JSON.stringify({
+              name: cred.name || cred.email,
+              email: cred.email,
+              password: cred.password,
+              callbackURL: window.location.origin + "/admin.html"
+            })
+          }).then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (body) {
+              if (!res.ok) {
+                var msg = (body && (body.message || body.code)) || ("Could not create user (HTTP " + res.status + ")");
+                if (/already exists/i.test(msg)) msg = "An account with this email already exists. Use 'Add an existing Authentication user' below instead.";
+                return { data: null, error: { message: msg } };
+              }
+              var created = body && (body.user || body.data && body.data.user);
+              if (!created || !created.id) return { data: null, error: { message: "User may have been created, but no user ID was returned. Check Amplify > Authentication, then add them below." } };
+              return { data: { user: created }, error: null };
+            });
+          }).catch(function (e) { return { data: null, error: errorOf(e) }; });
+        },
         signOut: function () {
           user = null;
           return ready.then(function (b) { return b.auth.signOut(); }).then(function () { return { error: null }; })

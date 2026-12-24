@@ -23,7 +23,7 @@
 </div>
 
 <div id="app" class="hidden">
-  <header class="bar"><b>AES Admin</b>
+  <header class="bar"><span class="admin-brand"><img class="admin-logo" src="assets/images/aes-logo.png" alt="AES Edu | Marketing | Events | Network"><b>AES Admin</b></span>
     <nav class="tabs"><button data-tab="leads" class="on">Leads (CRM)</button><button data-tab="content">Website content</button><button data-tab="posts">Updates &amp; news</button><button data-tab="users" class="hidden">Users &amp; access</button></nav>
     <span><span id="who"></span> <a class="btn ghost sm" href="index.html" target="_blank">View site</a> <button class="btn ghost sm" id="logout">Sign out</button></span></header>
 
@@ -80,11 +80,33 @@
     <h3>Users &amp; access</h3>
     <p class="muted">Change a person's access level here. <b>Super Admin</b> and <b>Admin</b> have full access (Leads, Website content, Updates). <b>Content</b> can update website content and news only, with no access to lead data. Removing access deletes their staff row; their login account itself is managed in Amplify &gt; Authentication.</p>
     <div class="tablewrap"><table>
-      <thead><tr><th>Email</th><th>Access level</th><th></th><th></th></tr></thead>
+      <thead><tr><th>Email</th><th>Access level</th><th>Tabs / features</th><th></th><th></th></tr></thead>
       <tbody id="u-rows"></tbody>
     </table></div>
     <p id="u-msg" class="form-msg"></p>
-    <h4>Add a person</h4>
+
+    <h4>Create a new user</h4>
+    <p class="muted">Creates their login account and access in one step. Choose the tabs/features they can use, set a temporary password, and share it with them securely. They may need to verify their email before first sign-in.</p>
+    <form id="u-create" class="create-user">
+      <label>Full name<input id="u-create-name" placeholder="Full name" required></label>
+      <label>Email<input id="u-create-email" type="email" placeholder="Email" required></label>
+      <label>Temporary password<input id="u-create-password" type="password" placeholder="At least 8 characters" minlength="8" required autocomplete="new-password"></label>
+      <label>Access level
+        <select id="u-create-role">
+          <option value="content">Content</option>
+          <option value="admin">Admin</option>
+          <option value="super_admin">Super Admin</option>
+        </select>
+      </label>
+      <div class="u-perms" id="u-create-perms">
+        <label><input type="checkbox" value="leads"> Leads (CRM)</label>
+        <label><input type="checkbox" value="content" checked> Website content</label>
+        <label><input type="checkbox" value="posts" checked> Updates &amp; news</label>
+        <label><input type="checkbox" value="users"> Users &amp; access</label>
+      </div>
+      <button class="btn sm" type="submit">Create user</button>
+    </form>
+    <h4>Add an existing Authentication user</h4>
     <p class="muted">First create their login in Amplify &gt; Authentication &gt; Users and make sure they are verified/active. Then paste their user ID (the long string under their email there), their email, and choose an access level.</p>
     <form id="u-add" class="toolbar">
       <input id="u-new-id" placeholder="User ID from Authentication" required>

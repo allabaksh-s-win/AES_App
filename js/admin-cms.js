@@ -147,13 +147,18 @@
   }
 
   window.AESAdminCms = {
-    async init(client, email) {
+    async init(client, email, features) {
       sb = client; me = email;
-      const { data } = await sb.from("site_content").select("key,value");
-      saved = {}; (data || []).forEach(r => { saved[r.key] = r.value; });
-      dirty = {};
-      if (!built) { build(); wirePosts(); built = true; } else { document.querySelectorAll("#c-groups .fld").forEach(d => render(d)); }
-      loadPosts();
+      const canContent = !features || features.includes("content");
+      const canPosts = !features || features.includes("posts");
+      if (canContent) {
+        const { data } = await sb.from("site_content").select("key,value");
+        saved = {}; (data || []).forEach(r => { saved[r.key] = r.value; });
+        dirty = {};
+      }
+      if (!built) { build(); wirePosts(); built = true; }
+      else if (canContent) { document.querySelectorAll("#c-groups .fld").forEach(d => render(d)); }
+      if (canPosts) loadPosts();
     }
   };
 })();

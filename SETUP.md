@@ -22,12 +22,14 @@
    | Support | `content` | Website content + Updates only (no lead data) |
 
    Access is enforced by database row-level security, not just by hiding tabs.
-   After this first setup, the Super Admin can change access levels from the
-   admin page itself (**Users & access** tab): change a role (for example
-   Support from Content to Admin), add a person, or remove access. Creating
-   login accounts and passwords still happens in Amplify > Authentication.
-   The Super Admin cannot change or remove their own access from the page,
-   so they cannot lock themselves out.
+   After this first setup, the Super Admin manages people from the admin
+   page itself (**Users & access** tab): **create a new user** (name, email,
+   temporary password), change a role (for example Support from Content to
+   Admin), tick exactly which tabs/features each person can use (Leads,
+   Website content, Updates & news, Users & access), or remove access.
+   Tab choices are enforced by database row-level security. The Super Admin
+   cannot change or remove their own access from the page, so they cannot
+   lock themselves out.
 6. Open /admin.html on the new site, sign in as each user, and check:
    - Allabaksh/Ayesha see Leads, Website content and Updates.
    - Support sees Website content and Updates only.
