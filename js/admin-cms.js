@@ -9,13 +9,40 @@
   const val = k => (k in dirty ? dirty[k] : (k in saved ? saved[k] : byKey[k].default));
   const baseline = k => (k in saved ? saved[k] : byKey[k].default);
 
+  // Photo uploads: the Amplify backend has no file-storage bucket connected,
+  // so images are resized/compressed in the browser and stored with the
+  // content itself (as a data URL in site_content / posts.image_url).
+  // This works immediately with no extra AWS setup. If an S3 bucket is
+  // connected later, this is the one function to swap for real uploads.
   async function upload(file) {
     if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) throw new Error("Please choose a PNG, JPG or WebP image.");
-    if (file.size > 5 * 1024 * 1024) throw new Error("Image is larger than 5 MB. Please compress it first.");
-    const path = Date.now() + "-" + file.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-");
-    const { error } = await sb.storage.from("site-media").upload(path, file, { contentType: file.type, cacheControl: "31536000" });
-    if (error) throw error;
-    return sb.storage.from("site-media").getPublicUrl(path).data.publicUrl;
+    if (file.size > 12 * 1024 * 1024) throw new Error("Image is larger than 12 MB. Please compress it first.");
+    const bitmap = await createImageBitmap(file).catch(() => null);
+    const img = bitmap || await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Could not read that image. Please try another file."));
+      el.src = URL.createObjectURL(file);
+    });
+    const maxSide = 1600;
+    const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    // Keep PNG for logos/transparency when it stays reasonably small.
+    if (file.type === "image/png") {
+      const png = canvas.toDataURL("image/png");
+      if (png.length < 700000) return png;
+    }
+    let quality = 0.85, out = canvas.toDataURL("image/webp", quality);
+    if (!out.startsWith("data:image/webp")) out = canvas.toDataURL("image/jpeg", quality);
+    while (out.length > 900000 && quality > 0.45) {
+      quality -= 0.1;
+      out = canvas.toDataURL(out.startsWith("data:image/webp") ? "image/webp" : "image/jpeg", quality);
+    }
+    if (out.length > 1400000) throw new Error("That image is too detailed to store. Please use a smaller photo (under about 2 MB).");
+    return out;
   }
 
   // ---------------- Website content ----------------

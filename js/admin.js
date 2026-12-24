@@ -226,7 +226,7 @@
         : '<p class="muted">No updates yet.</p>';
     }
 
-    const actions = [];
+    const actions = [["__addlead", "+ Add lead manually"]];
     if (hasLeads) actions.push(["leads", "Open Leads (CRM)"], ["__excel", "Export Excel"], ["__pdf", "PDF report"]);
     if (myFeatures.includes("content")) actions.push(["content", "Edit website content"]);
     if (myFeatures.includes("posts")) actions.push(["posts", "Add an update"]);
@@ -241,7 +241,8 @@
     if (leadBtn) return openLead(leadBtn.dataset.lead);
     const go = e.target.closest("[data-go]")?.dataset.go;
     if (!go) return;
-    if (go === "__excel") $("#export-excel").click();
+    if (go === "__addlead") openAddLead();
+    else if (go === "__excel") $("#export-excel").click();
     else if (go === "__pdf") $("#export-pdf").click();
     else if (go === "__site") window.open("index.html", "_blank");
     else goTab(go);
@@ -439,15 +440,43 @@
     leads = leads.filter(l => l.id !== current.id); render(); $("#dlg").close();
   };
 
-  // ---- CSV export (guards against spreadsheet formula injection) ----
-  $("#export").onclick = () => {
-    const cols = ["created_at","name","email","phone","interest","message","status","assigned_to","follow_up_date","source_page","referrer","utm_source","utm_medium","utm_campaign"];
-    const cell = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-    const csv = [cols.join(",")].concat(filtered().map(l => cols.map(c => cell(l[c])).join(","))).join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
-    a.download = "aes-leads-" + today() + ".csv"; a.click();
-  };
+  // ---- Add a lead manually (admin + all staff) ----
+  $("#al-interest").innerHTML = INTERESTS.map(i => `<option>${esc(i)}</option>`).join("");
+  $("#al-status").innerHTML = statusOpts("new");
+  function openAddLead() {
+    $("#al-msg").textContent = "";
+    $("#add-lead-dlg").showModal();
+  }
+  $("#add-lead").addEventListener("click", openAddLead);
+  $("#al-cancel").addEventListener("click", () => $("#add-lead-dlg").close());
+  $("#add-lead-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const msg = $("#al-msg");
+    const email = $("#al-email").value.trim() || null;
+    const phone = $("#al-phone").value.trim() || null;
+    if (!email && !phone) { msg.textContent = "Please add an email address or a phone number."; msg.className = "form-msg err"; return; }
+    const source = $("#al-source").value.trim();
+    const lead = {
+      name: $("#al-name").value.trim(),
+      email, phone,
+      interest: $("#al-interest").value,
+      message: $("#al-message").value.trim() || null,
+      status: $("#al-status").value,
+      assigned_to: $("#al-assigned").value.trim() || null,
+      follow_up_date: $("#al-follow").value || null,
+      source_page: "admin manual entry",
+      utm_source: source ? source.slice(0, 80) : "manual",
+      consent: $("#al-consent").value === "true"
+    };
+    msg.textContent = "Saving..."; msg.className = "form-msg";
+    const { error } = await sb.from("leads").insert(lead);
+    if (error) { msg.textContent = "Could not save lead: " + error.message; msg.className = "form-msg err"; return; }
+    e.target.reset();
+    $("#al-interest").selectedIndex = 0; $("#al-status").value = "new";
+    $("#add-lead-dlg").close();
+    if (canSeeLeads()) { await load(); goTab("leads"); }
+    else alert("Lead saved. Thank you - the team with Leads access will follow up.");
+  });
 
   // ---- Excel + PDF report (respect the current search/filters) ----
   $("#export-excel").onclick = () => {

@@ -23,7 +23,7 @@
 </div>
 
 <div id="app" class="hidden">
-  <header class="bar"><span class="admin-brand"><img class="admin-logo" src="assets/images/aes-logo.png" alt="AES Edu | Marketing | Events | Network"></span>
+  <header class="bar"><a class="admin-brand" href="index.html" title="Open the AES website"><img class="admin-logo" src="assets/images/aes-logo.png" alt="AES Edu | Marketing | Events | Network"></a>
     <nav class="tabs"><button data-tab="dashboard" class="on">Dashboard</button><button data-tab="leads">Leads (CRM)</button><button data-tab="content">Website content</button><button data-tab="posts">Updates &amp; news</button><button data-tab="users" class="hidden">Users &amp; access</button></nav>
     <span><span id="who"></span> <a class="btn ghost sm" href="index.html" target="_blank">View site</a> <button class="btn ghost sm" id="logout">Sign out</button></span></header>
 
@@ -54,7 +54,7 @@
       <select id="f-interest"></select>
       <label><input type="checkbox" id="f-due"> Follow-up due</label>
       <button class="btn ghost sm" id="reload">Refresh</button>
-      <button class="btn ghost sm" id="export">Export CSV</button>
+      <button class="btn sm" id="add-lead">+ Add lead manually</button>
       <button class="btn ghost sm" id="export-excel">Export Excel</button>
       <button class="btn sm" id="export-pdf">PDF report</button>
     </div>
@@ -150,6 +150,36 @@
     </form>
   </div>
 </div>
+
+
+<dialog id="add-lead-dlg">
+  <form method="dialog" class="dlg-head"><b>Add a lead manually</b><button class="x" aria-label="Close">&times;</button></form>
+  <form id="add-lead-form">
+    <div id="add-lead-body">
+      <div class="row3">
+        <label>Name<input id="al-name" placeholder="Full name" required></label>
+        <label>Email<input id="al-email" type="email" placeholder="Email"></label>
+        <label>Phone / WhatsApp<input id="al-phone" placeholder="+971 ..."></label>
+      </div>
+      <div class="row3">
+        <label>Interest<select id="al-interest"></select></label>
+        <label>Status<select id="al-status"></select></label>
+        <label>Assigned to<input id="al-assigned" placeholder="Team member"></label>
+      </div>
+      <div class="row3">
+        <label>Follow-up date<input id="al-follow" type="date"></label>
+        <label>Source<input id="al-source" placeholder="Phone call, WhatsApp, walk-in, event..."></label>
+        <label>Consent
+          <select id="al-consent"><option value="true">Yes, agreed to be contacted</option><option value="false">Not recorded</option></select>
+        </label>
+      </div>
+      <label>Message / notes<textarea id="al-message" rows="3" placeholder="What did they ask about?"></textarea></label>
+      <p id="al-msg" class="form-msg"></p>
+      <div><button class="btn sm" type="submit">Save lead</button>
+      <button class="btn ghost sm" type="button" id="al-cancel">Cancel</button></div>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="dlg">
   <form method="dialog" class="dlg-head"><b id="d-name"></b><button class="x" aria-label="Close">&times;</button></form>

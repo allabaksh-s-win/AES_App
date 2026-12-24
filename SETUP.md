@@ -39,7 +39,7 @@
 ## Exports and reports
 
 In **Leads (CRM)**, the export buttons use the current search/filters:
-**Export CSV**, **Export Excel** (.xlsx), and **PDF report** (summary counts
+**Export Excel** (.xlsx) and **PDF report** (summary counts
 by status/interest, follow-ups due, and the lead list).
 
 ## Dashboard
@@ -49,3 +49,11 @@ week / untouched / follow-ups due / won), leads by status and interest,
 follow-ups due, recent leads, recent updates, and quick actions. It only
 shows data for the tabs that person is allowed to access, so Content users
 see updates and quick actions without any lead data.
+
+## Manual leads and photos
+
+Any staff member can add a lead manually (**+ Add lead manually** on the
+Dashboard and in Leads) for phone/WhatsApp/walk-in enquiries; viewing the
+CRM still needs the Leads tab. Photo uploads in Website content and Updates
+are resized/compressed in the browser and stored with the content, so they
+work without a separate storage bucket.
