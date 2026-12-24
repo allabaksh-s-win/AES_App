@@ -4,7 +4,7 @@
   This means admin.js, leads.js and cms.js work without rewriting. Remove once the code is fully migrated.
 */
 (function () {
-  var SDK_URL = "https://cdn.jsdelivr.net/npm/@aws-amplifygen3/backend-client-js@1.0.0/+esm";
+  var SDK_URL = "https://cdn.jsdelivr.net/npm/@aws-amplifygen3/backend-client-js/+esm";
 
   function errorOf(e) {
     var code = e && e.code;
@@ -22,7 +22,6 @@
         if (q.op === "select") {
           // Fetch the rows the database allows, then filter, sort and limit here (small tables).
           return b.from(q.table).select("*").then(function (res) {
-            if (res && res.error) return { data: null, error: errorOf(res.error) };
             var rows = (res && res.data) || [];
             q.filters.forEach(function (f) {
               rows = rows.filter(function (r) { return String(r[f[0]]) === String(f[1]); });
@@ -40,7 +39,6 @@
         // Writes: filters must be applied on the server. Refuse rather than touch every row by accident.
         var builder = b.from(q.table);
         if (q.op === "insert") builder = builder.insert(q.payload);
-        if (q.op === "upsert") builder = builder.upsert(q.payload);
         if (q.op === "update") builder = builder.update(q.payload);
         if (q.op === "delete") builder = builder.delete();
         if (q.filters.length) {
@@ -61,7 +59,6 @@
         order: function (c, o) { q.order = [c, !(o && o.ascending === false)]; return api; },
         limit: function (n) { q.limit = n; return api; },
         insert: function (row) { q.op = "insert"; q.payload = row; return api; },
-        upsert: function (row) { q.op = "upsert"; q.payload = row; return api; },
         update: function (p) { q.op = "update"; q.payload = p; return api; },
         delete: function () { q.op = "delete"; return api; },
         then: function (res, rej) { return runQuery(q).then(res, rej); }

@@ -8,11 +8,15 @@
   const today = () => new Date().toISOString().slice(0, 10);
 
   const demo = new URLSearchParams(location.search).has("demo");
-  const configured = /^https?:\/\//.test(cfg.SUPABASE_URL || "") && !!window.supabase;
+  const configured = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && !cfg.SUPABASE_URL.includes("YOUR-PROJECT") && !cfg.SUPABASE_URL.includes("__AMPLIFY_") && !cfg.SUPABASE_ANON_KEY.includes("__AMPLIFY_");
   if (!configured && !demo) {
     document.body.innerHTML = `<div class="login"><div class="contact-box" style="width:min(560px,92%)">
-      <h2>Backend not connected</h2>
-      <p>The Amplify backend URL and key are missing from <code>js/config.js</code>, or <code>js/backend-shim.js</code> did not load.</p>
+      <h2>CRM is not connected yet</h2>
+      <p>The dashboard is installed, but it needs a free Supabase database to store leads. Takes about 15 minutes:</p>
+      <ol><li>Create a project at supabase.com</li><li>Run <code>supabase/schema.sql</code> in its SQL editor</li>
+      <li>Add your staff under Authentication &rarr; Users, then add their email to the <code>staff</code> table</li>
+      <li>Paste the Project URL and anon key into <code>js/config.js</code> and redeploy</li></ol>
+      <p>Full guide: <code>docs/CRM_SETUP.md</code> in the repo.</p>
       <p><a class="btn" href="admin.html?demo=1">Preview dashboard with sample data</a></p>
       <a href="index.html">&larr; Back to website</a></div></div>`;
     return;
@@ -60,6 +64,10 @@
       storage: { from: () => ({ upload: (path, file) => { urls[path] = URL.createObjectURL(file); return res({ path }); }, getPublicUrl: path => ({ data: { publicUrl: urls[path] } }) }) },
       auth: { getSession: () => res({ session: { user: { email: "demo@example.com" } } }), signOut: () => res(null), signInWithPassword: () => res(null) }
     };
+  }
+  if (!demo && (!window.supabase || typeof window.supabase.createClient !== "function")) {
+    document.body.innerHTML = '<div class="login"><div class="contact-box"><h2>Admin connection unavailable</h2><p>The backend authentication library did not load. Check <code>js/backend-shim.js</code> and its deployment.</p><a href="index.html">Back to website</a></div></div>';
+    return;
   }
   const sb = demo ? makeDemoClient() : window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
   if (demo) setTimeout(() => {
@@ -182,5 +190,5 @@
     document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
     ["leads", "content", "posts"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
   }));
-  boot().catch(err => { show("login"); $("#login-msg").textContent = "Startup failed: " + err.message; });
+  boot();
 })();
