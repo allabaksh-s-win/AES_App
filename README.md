@@ -1,4 +1,6 @@
-# AES Empowers - static website
+# AES Platform
+
+AES Empowers website and admin platform (Dashboard, Leads CRM, Website content, Updates & news, Users & access) for AES Edu Marketing Events Network FZE.
 
 Static recreation of aesempowers.com (AES Edu Marketing Events Network FZE). Plain HTML/CSS/JS, no build step.
 
@@ -6,7 +8,7 @@ Static recreation of aesempowers.com (AES Edu Marketing Events Network FZE). Pla
 - **Deploy:** see `docs/DEPLOY_AMPLIFY.md` (GitHub + AWS Amplify, `amplify.yml` included).
 - **Preview locally:** `bash download-assets.sh`, then open `index.html`.
 - **CRM dashboard:** `/admin.html` (demo: `/admin.html?demo=1`), setup in `docs/CRM_SETUP.md`.
-- **Edit content/photos/numbers/news:** sign in at `/admin.html` (tabs: Leads, Website content, Updates & news).
+- **AES Platform admin:** sign in at `/admin.html` (tabs: Dashboard, Leads, Website content, Updates & news, Users & access).
 - **Regenerate pages after editing layout:** `python3 tools/build.py` (writes all .html files and `js/cms-fields.js`).
 
 ## CRM / lead management
