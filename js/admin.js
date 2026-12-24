@@ -69,7 +69,16 @@
     document.body.innerHTML = '<div class="login"><div class="contact-box"><h2>Admin connection unavailable</h2><p>The backend authentication library did not load. Check <code>js/backend-shim.js</code> and its deployment.</p><a href="index.html">Back to website</a></div></div>';
     return;
   }
-  const sb = demo ? makeDemoClient() : window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  let sb;
+  try {
+    sb = demo ? makeDemoClient() : window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  } catch (err) {
+    // Never leave a blank page if the backend config is invalid (e.g. build
+    // placeholders were not replaced during deployment).
+    console.error("AES admin could not start:", err);
+    document.body.innerHTML = '<div class="login"><div class="contact-box"><h2>Admin connection unavailable</h2><p>The admin backend is not configured correctly, so sign-in cannot start. Please check the deployed <code>js/config.js</code> values and redeploy.</p><a href="index.html">Back to website</a></div></div>';
+    return;
+  }
   if (demo) setTimeout(() => {
     const b = document.createElement("div"); b.className = "demo-banner";
     b.textContent = "DEMO MODE - sample data only, nothing is saved. Connect Supabase (docs/CRM_SETUP.md) to use real leads."; document.body.prepend(b);
@@ -83,19 +92,32 @@
 
   // ---- auth ----
   async function boot() {
-    const { data } = await sb.auth.getSession();
-    if (!data.session) return show("login");
-    const { data: ok } = await sb.rpc("is_staff");
-    if (!ok) { await sb.auth.signOut(); show("login"); $("#login-msg").textContent = "This account is not authorised as staff."; return; }
-    me = data.session.user.email; $("#who").textContent = me; show("app"); load();
-    if (window.AESAdminCms) AESAdminCms.init(sb, me);
+    try {
+      const { data, error } = await sb.auth.getSession();
+      if (error) throw new Error(error.message || "Could not check your session.");
+      if (!data || !data.session) return show("login");
+      const { data: ok } = await sb.rpc("is_staff");
+      if (!ok) { await sb.auth.signOut(); show("login"); $("#login-msg").textContent = "This account is not authorised as staff."; return; }
+      me = data.session.user.email; $("#who").textContent = me; show("app"); load();
+      if (window.AESAdminCms) AESAdminCms.init(sb, me);
+    } catch (err) {
+      // Always fall back to the sign-in form instead of a blank page.
+      console.error("AES admin session check failed:", err);
+      show("login");
+      $("#login-msg").textContent = "Could not connect to the admin backend. Please try again, or check the deployment configuration.";
+    }
   }
   const show = id => { $("#login").classList.toggle("hidden", id !== "login"); $("#app").classList.toggle("hidden", id !== "app"); };
   $("#login-form").addEventListener("submit", async e => {
     e.preventDefault(); $("#login-msg").textContent = "";
-    const { error } = await sb.auth.signInWithPassword({ email: $("#email").value.trim(), password: $("#password").value });
-    if (error) return $("#login-msg").textContent = error.message;
-    boot();
+    try {
+      const { error } = await sb.auth.signInWithPassword({ email: $("#email").value.trim(), password: $("#password").value });
+      if (error) return $("#login-msg").textContent = error.message;
+      boot();
+    } catch (err) {
+      console.error("AES admin sign-in failed:", err);
+      $("#login-msg").textContent = "Could not connect to the admin backend. Please try again.";
+    }
   });
   $("#logout").onclick = async () => { await sb.auth.signOut(); if (demo) location.href = "index.html"; else location.reload(); };
 
