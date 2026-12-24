@@ -23,7 +23,7 @@
 </div>
 
 <div id="app" class="hidden">
-  <header class="bar"><span class="admin-brand"><img class="admin-logo" src="assets/images/aes-logo.png" alt="AES Edu | Marketing | Events | Network"><b>AES Admin</b></span>
+  <header class="bar"><span class="admin-brand"><img class="admin-logo" src="assets/images/aes-logo.png" alt="AES Edu | Marketing | Events | Network"></span>
     <nav class="tabs"><button data-tab="leads" class="on">Leads (CRM)</button><button data-tab="content">Website content</button><button data-tab="posts">Updates &amp; news</button><button data-tab="users" class="hidden">Users &amp; access</button></nav>
     <span><span id="who"></span> <a class="btn ghost sm" href="index.html" target="_blank">View site</a> <button class="btn ghost sm" id="logout">Sign out</button></span></header>
 
@@ -79,14 +79,15 @@
   <div class="wrap hidden" id="tab-users">
     <h3>Users &amp; access</h3>
     <p class="muted">Change a person's access level here. <b>Super Admin</b> and <b>Admin</b> have full access (Leads, Website content, Updates). <b>Content</b> can update website content and news only, with no access to lead data. Removing access deletes their staff row; their login account itself is managed in Amplify &gt; Authentication.</p>
+    <div class="toolbar"><input id="u-search" type="text" placeholder="Search users by email..."></div>
     <div class="tablewrap"><table>
-      <thead><tr><th>Email</th><th>Access level</th><th>Tabs / features</th><th></th><th></th></tr></thead>
+      <thead><tr><th>Email</th><th>Access level</th><th>Group</th><th>Tabs / features they can access</th><th></th><th></th></tr></thead>
       <tbody id="u-rows"></tbody>
     </table></div>
     <p id="u-msg" class="form-msg"></p>
 
     <h4>Create a new user</h4>
-    <p class="muted">Creates their login account and access in one step. Choose the tabs/features they can use, set a temporary password, and share it with them securely. They may need to verify their email before first sign-in.</p>
+    <p class="muted">Creates their login account and access in one step. Pick a group, then tick exactly which tabs/features they can access, set a temporary password, and share it with them securely. They may need to verify their email before first sign-in.</p>
     <form id="u-create" class="create-user">
       <label>Full name<input id="u-create-name" placeholder="Full name" required></label>
       <label>Email<input id="u-create-email" type="email" placeholder="Email" required></label>
@@ -96,6 +97,17 @@
           <option value="content">Content</option>
           <option value="admin">Admin</option>
           <option value="super_admin">Super Admin</option>
+        </select>
+      </label>
+      <label>Group
+        <select id="u-create-group">
+          <option value="content_team">Content Team (content + updates)</option>
+          <option value="all_access">All Access (every tab)</option>
+          <option value="leads_team">Leads Team (leads only)</option>
+          <option value="leads_and_content">Leads + Content (leads, content, updates)</option>
+          <option value="content_only">Content Only</option>
+          <option value="updates_only">Updates Only</option>
+          <option value="custom">Custom (tick below)</option>
         </select>
       </label>
       <div class="u-perms" id="u-create-perms">

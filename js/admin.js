@@ -92,6 +92,21 @@
   const ROLE_LABELS = { super_admin: "Super Admin", admin: "Admin", content: "Content", staff: "Staff" };
   const FEATURES = [["leads", "Leads (CRM)"], ["content", "Website content"],
     ["posts", "Updates & news"], ["users", "Users & access"]];
+  const GROUPS = {
+    all_access: ["leads", "content", "posts", "users"],
+    leads_team: ["leads"],
+    leads_and_content: ["leads", "content", "posts"],
+    content_team: ["content", "posts"],
+    content_only: ["content"],
+    updates_only: ["posts"]
+  };
+  const GROUP_LABELS = {
+    all_access: "All Access", leads_team: "Leads Team",
+    leads_and_content: "Leads + Content", content_team: "Content Team",
+    content_only: "Content Only", updates_only: "Updates Only", custom: "Custom"
+  };
+  const groupForFeatures = feats => Object.keys(GROUPS).find(g =>
+    GROUPS[g].length === feats.length && GROUPS[g].every(f => feats.includes(f))) || "custom";
   const roleFeatures = role => role === "super_admin" ? FEATURES.map(f => f[0])
     : role === "admin" ? ["leads", "content", "posts"] : ["content", "posts"];
   const effectiveFeatures = u => u.role === "super_admin" ? FEATURES.map(f => f[0])
@@ -148,7 +163,7 @@
   // ---- Users & access (Super Admin only; enforced by database policies) ----
   const umsg = (t, err) => { const m = $("#u-msg"); if (m) { m.textContent = t; m.className = "form-msg " + (err ? "err" : "ok"); } };
   async function loadUsers() {
-    if (demo) { $("#u-rows").innerHTML = '<tr><td colspan="5" class="muted">User management is not available in demo mode.</td></tr>'; return; }
+    if (demo) { $("#u-rows").innerHTML = '<tr><td colspan="6" class="muted">User management is not available in demo mode.</td></tr>'; return; }
     const { data, error } = await sb.from("staff").select("*").order("email");
     if (error) return umsg("Could not load users: " + error.message, true);
     const roleOpts = sel => [["super_admin", "Super Admin"], ["admin", "Admin"], ["content", "Content"]]
@@ -158,15 +173,34 @@
       return `<div class="u-perms">` + FEATURES.map(([v, l]) =>
         `<label><input type="checkbox" class="u-perm" value="${v}"${feats.includes(v) ? " checked" : ""}${lock ? " disabled" : ""}> ${l}</label>`).join("") + "</div>";
     };
-    $("#u-rows").innerHTML = (data || []).map(u => {
+    const query = ($("#u-search").value || "").trim().toLowerCase();
+    const groupOpts = u => {
+      const current = u.staff_group || groupForFeatures(effectiveFeatures(u));
+      return Object.keys(GROUP_LABELS).map(g =>
+        `<option value="${g}"${g === current ? " selected" : ""}>${GROUP_LABELS[g]}</option>`).join("");
+    };
+    $("#u-rows").innerHTML = (data || [])
+      .filter(u => !query || String(u.email || "").toLowerCase().includes(query))
+      .map(u => {
       const isMe = u.email === me;
       return `<tr data-id="${esc(u.user_id)}"><td>${esc(u.email)}${isMe ? " (you)" : ""}</td>
         <td><select class="u-role" ${isMe ? "disabled" : ""}>${roleOpts(u.role)}</select></td>
+        <td><select class="u-group" ${isMe ? "disabled" : ""}>${groupOpts(u)}</select></td>
         <td>${permBoxes(u)}</td>
         <td><button class="btn sm u-save" ${isMe ? "disabled" : ""}>Save</button></td>
         <td><button class="btn ghost sm danger u-remove" ${isMe ? "disabled" : ""}>Remove access</button></td></tr>`;
-    }).join("") || '<tr><td colspan="5" class="muted">No staff users yet.</td></tr>';
+    }).join("") || '<tr><td colspan="6" class="muted">No staff users match.</td></tr>';
   }
+  $("#u-rows").addEventListener("change", e => {
+    const tr = e.target.closest("tr[data-id]"); if (!tr) return;
+    if (e.target.classList.contains("u-group") && GROUPS[e.target.value]) {
+      tr.querySelectorAll(".u-perm").forEach(x => { x.checked = GROUPS[e.target.value].includes(x.value); });
+    } else if (e.target.classList.contains("u-perm")) {
+      const feats = [...tr.querySelectorAll(".u-perm:checked")].map(x => x.value);
+      tr.querySelector(".u-group").value = groupForFeatures(feats);
+    }
+  });
+  $("#u-search").addEventListener("input", () => loadUsers());
   $("#u-rows").addEventListener("click", async e => {
     const tr = e.target.closest("tr[data-id]"); if (!tr) return;
     const userId = tr.dataset.id, email = tr.querySelector("td").textContent;
@@ -175,7 +209,8 @@
       const permissions = role === "super_admin" ? FEATURES.map(f => f[0])
         : [...tr.querySelectorAll(".u-perm:checked")].map(x => x.value);
       if (!permissions.length) return umsg("Choose at least one tab/feature for this user, or remove their access.", true);
-      const { error } = await sb.from("staff").update({ role, permissions }).eq("user_id", userId);
+      const staff_group = role === "super_admin" ? "all_access" : groupForFeatures(permissions);
+      const { error } = await sb.from("staff").update({ role, permissions, staff_group }).eq("user_id", userId);
       if (error) return umsg("Could not update: " + error.message, true);
       umsg(`Updated ${email} to ${ROLE_LABELS[role]}. They should sign out and back in to see the change.`);
       loadUsers();
@@ -188,10 +223,18 @@
     }
   });
   // Role presets tick the matching tabs; the Super Admin can then adjust.
-  $("#u-create-role").addEventListener("change", e => {
-    const feats = roleFeatures(e.target.value);
+  const setCreatePerms = feats => {
     document.querySelectorAll("#u-create-perms input").forEach(x => { x.checked = feats.includes(x.value); });
+    $("#u-create-group").value = groupForFeatures(feats);
+  };
+  $("#u-create-role").addEventListener("change", e => setCreatePerms(roleFeatures(e.target.value)));
+  $("#u-create-group").addEventListener("change", e => {
+    if (GROUPS[e.target.value]) setCreatePerms(GROUPS[e.target.value]);
   });
+  document.querySelectorAll("#u-create-perms input").forEach(x => x.addEventListener("change", () => {
+    const feats = [...document.querySelectorAll("#u-create-perms input:checked")].map(i => i.value);
+    $("#u-create-group").value = groupForFeatures(feats);
+  }));
   $("#u-create").addEventListener("submit", async e => {
     e.preventDefault();
     const name = $("#u-create-name").value.trim(), email = $("#u-create-email").value.trim();
@@ -202,12 +245,13 @@
     umsg("Creating user...");
     const { data, error } = await sb.auth.createUser({ name, email, password });
     if (error) return umsg("Could not create user: " + error.message, true);
+    const staff_group = role === "super_admin" ? "all_access" : groupForFeatures(permissions);
     const { error: staffError } = await sb.from("staff")
-      .insert({ user_id: data.user.id, email, role, permissions });
+      .insert({ user_id: data.user.id, email, role, permissions, staff_group });
     if (staffError) return umsg(`Login account created for ${email}, but access could not be saved: ${staffError.message}. Add them with the form below using their user ID from Amplify > Authentication.`, true);
-    umsg(`Created ${email} as ${ROLE_LABELS[role]} with tabs: ${permissions.join(", ")}. Share the temporary password securely; they may need to verify their email before first sign-in.`);
+    umsg(`Created ${email} as ${ROLE_LABELS[role]} in group ${GROUP_LABELS[staff_group]} with tabs: ${permissions.join(", ")}. Share the temporary password securely; they may need to verify their email before first sign-in.`);
     e.target.reset();
-    document.querySelectorAll("#u-create-perms input").forEach(x => { x.checked = ["content", "posts"].includes(x.value); });
+    setCreatePerms(GROUPS.content_team);
     loadUsers();
   });
   $("#u-add").addEventListener("submit", async e => {

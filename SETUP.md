@@ -25,7 +25,7 @@
    After this first setup, the Super Admin manages people from the admin
    page itself (**Users & access** tab): **create a new user** (name, email,
    temporary password), change a role (for example Support from Content to
-   Admin), tick exactly which tabs/features each person can use (Leads,
+   Admin), pick a group (All Access, Leads Team, Leads + Content, Content Team, Content Only, Updates Only, or Custom) and tick exactly which tabs/features each person can use (Leads,
    Website content, Updates & news, Users & access), or remove access.
    Tab choices are enforced by database row-level security. The Super Admin
    cannot change or remove their own access from the page, so they cannot
