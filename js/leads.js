@@ -1,7 +1,7 @@
 // Lead capture: every <form data-lead-form> on the site saves to Supabase (leads table).
 (function () {
   const cfg = window.AES_CONFIG || {};
-  const ready = cfg.SUPABASE_URL && !cfg.SUPABASE_URL.includes("YOUR-PROJECT") && window.supabase;
+  const ready = cfg.SUPABASE_URL && /^https?:/.test(cfg.SUPABASE_URL) && window.supabase;
   const sb = ready ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
   const loadedAt = Date.now();
 

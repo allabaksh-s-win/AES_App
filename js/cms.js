@@ -2,7 +2,7 @@
 // Default content is written into the HTML, so the site works (and is indexable) even if this script does nothing.
 (function () {
   const cfg = window.AES_CONFIG || {};
-  const ready = cfg.SUPABASE_URL && !cfg.SUPABASE_URL.includes("YOUR-PROJECT") && window.supabase;
+  const ready = cfg.SUPABASE_URL && /^https?:/.test(cfg.SUPABASE_URL) && window.supabase;
   const vals = {};
   window.AES_CMS = { values: vals, get: k => vals[k] };
   const CACHE = "aes_cms_v1";
