@@ -1,0 +1,23 @@
+{
+  "name": "aes-empowers-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AES Empowers Android/iOS app (Capacitor) - public app; content published via web admin",
+  "scripts": {
+    "sync:www": "node scripts/sync-www.mjs",
+    "sync": "npm run sync:www && npx cap sync",
+    "sync:android": "npm run sync:www && npx cap sync android",
+    "open:android": "npx cap open android",
+    "open:ios": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.0",
+    "@capacitor/browser": "^7.0.0",
+    "@capacitor/core": "^7.4.0",
+    "@capacitor/splash-screen": "^7.0.0",
+    "@capacitor/status-bar": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.0"
+  }
+}

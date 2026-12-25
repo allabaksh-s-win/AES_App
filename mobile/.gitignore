@@ -1,0 +1,9 @@
+node_modules/
+www/
+*.keystore
+*.jks
+keystore.properties
+# Generated binary assets (scripts/generate-icons.py; CI regenerates)
+android/app/src/main/res/**/*.png
+android/gradle/wrapper/gradle-wrapper.jar
+resources/*.png

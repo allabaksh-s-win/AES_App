@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AES Empowers</string>
+    <string name="title_activity_main">AES Empowers</string>
+    <string name="package_name">com.aesempowers.app</string>
+    <string name="custom_url_scheme">com.aesempowers.app</string>
+</resources>
