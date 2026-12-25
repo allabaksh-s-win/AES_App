@@ -17,8 +17,8 @@
 
    | Person | Role | Access |
    | --- | --- | --- |
-   | Allabaksh | `super_admin` | Full: Leads (CRM) + Website content + Updates |
-   | Ayesha | `admin` | Full: Leads (CRM) + Website content + Updates |
+   | Allabaksh | `super_admin` | Full: Leads (CRM) + Website content + Updates + Invoices |
+   | Ayesha | `admin` | Full: Leads (CRM) + Website content + Updates + Invoices |
    | Support | `content` | Website content + Updates only (no lead data) |
 
    Access is enforced by database row-level security, not just by hiding tabs.
@@ -26,7 +26,7 @@
    page itself (**Users & access** tab): **create a new user** (name, email,
    temporary password), change a role (for example Support from Content to
    Admin), pick a group (All Access, Leads Team, Leads + Content, Content Team, Content Only, Updates Only, or Custom) and tick exactly which tabs/features each person can use (Leads,
-   Website content, Updates & news, Users & access), or remove access.
+   Website content, Updates & news, Invoices, Users & access), or remove access.
    Tab choices are enforced by database row-level security. The Super Admin
    cannot change or remove their own access from the page, so they cannot
    lock themselves out.
@@ -57,3 +57,30 @@ Dashboard and in Leads) for phone/WhatsApp/walk-in enquiries; viewing the
 CRM still needs the Leads tab. Photo uploads in Website content and Updates
 are resized/compressed in the browser and stored with the content, so they
 work without a separate storage bucket.
+
+## Invoices
+
+Run `migrations/20261225160000_invoices.sql` once in the SQL Editor
+(production branch), then deploy/promote the site so the new admin code is
+the Active deployment. This adds the **Invoices** tab and the `invoices`
+permission:
+
+- Super Admin always has it. Admin gets it by default (including admins
+  who already had a tick-list — the migration appends it for them).
+- Content/Support does **not** get it unless the Super Admin ticks
+  **Invoices** for them in Users & access (All Access group includes it).
+- Access is enforced by row-level security (`has_feature('invoices')`),
+  not just by hiding the tab.
+
+In the tab: create an invoice (client details, items, fixed-amount
+discount in AED, VAT 5% on/off, issue/due dates, notes). Invoice numbers
+are automatic (`AES-YYYY-NNNN`). Download the AES-branded PDF, then share
+it: the WhatsApp/email buttons open a ready-written message — attach the
+downloaded PDF manually, as WhatsApp links cannot attach files. Search by
+client/invoice number/phone/email and filter by status (Draft, Sent,
+Partially Paid, Paid, Overdue — the last three are worked out from
+payments and the due date). Summary cards show total invoiced, total
+paid, outstanding and VAT collected (VAT counted in proportion to how
+much of each invoice has been paid). Record part/full payments with
+method and reference, and upload the payment proof / VAT receipt PDF or
+image (max about 1.5 MB) to keep with the payment for reference.

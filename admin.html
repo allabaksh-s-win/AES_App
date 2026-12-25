@@ -24,7 +24,7 @@
 
 <div id="app" class="hidden">
   <header class="bar"><a class="admin-brand" href="index.html" title="Open the AES website"><img class="admin-logo" src="assets/images/aes-logo.png" alt="AES Edu | Marketing | Events | Network"></a>
-    <nav class="tabs"><button data-tab="dashboard" class="on">Dashboard</button><button data-tab="leads">Leads (CRM)</button><button data-tab="content">Website content</button><button data-tab="posts">Updates &amp; news</button><button data-tab="users" class="hidden">Users &amp; access</button></nav>
+    <nav class="tabs"><button data-tab="dashboard" class="on">Dashboard</button><button data-tab="leads">Leads (CRM)</button><button data-tab="content">Website content</button><button data-tab="posts">Updates &amp; news</button><button data-tab="invoices">Invoices</button><button data-tab="users" class="hidden">Users &amp; access</button></nav>
     <span><span id="who"></span> <a class="btn ghost sm" href="index.html" target="_blank">View site</a> <button class="btn ghost sm" id="logout">Sign out</button></span></header>
 
 
@@ -132,6 +132,7 @@
         <label><input type="checkbox" value="leads"> Leads (CRM)</label>
         <label><input type="checkbox" value="content" checked> Website content</label>
         <label><input type="checkbox" value="posts" checked> Updates &amp; news</label>
+        <label><input type="checkbox" value="invoices"> Invoices</label>
         <label><input type="checkbox" value="users"> Users &amp; access</label>
       </div>
       <button class="btn sm" type="submit">Create user</button>
@@ -148,6 +149,22 @@
       </select>
       <button class="btn sm" type="submit">Add access</button>
     </form>
+  </div>
+  <!-- INVOICES -->
+  <div class="wrap hidden" id="tab-invoices">
+    <div class="stats-row" id="inv-stats"></div>
+    <div class="toolbar">
+      <input id="inv-q" placeholder="Search client, invoice number, phone, email...">
+      <select id="inv-f-status"></select>
+      <button class="btn ghost sm" id="inv-reload">Refresh</button>
+      <button class="btn sm" id="inv-new">+ New invoice</button>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Invoice</th><th>Client</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th></th></tr></thead>
+      <tbody id="inv-rows"></tbody>
+    </table></div>
+    <p id="inv-empty" class="muted hidden">No invoices match.</p>
+    <p id="inv-msg" class="form-msg"></p>
   </div>
 </div>
 
@@ -198,10 +215,74 @@
   </div>
 </dialog>
 
+
+<dialog id="inv-dlg">
+  <form method="dialog" class="dlg-head"><b id="inv-dlg-title">Invoice</b><button class="x" aria-label="Close">&times;</button></form>
+  <div id="inv-body">
+    <form id="inv-form">
+      <p class="muted">Invoice number: <b id="inv-number"></b> &middot; Currency: AED</p>
+      <div class="row3">
+        <label>Client name<input id="inv-client" required placeholder="Full name"></label>
+        <label>Email<input id="inv-email" type="email" placeholder="client@example.com"></label>
+        <label>Phone / WhatsApp<input id="inv-phone" placeholder="+971 ..."></label>
+      </div>
+      <div class="row3">
+        <label>Company<input id="inv-company" placeholder="Company (optional)"></label>
+        <label>Client TRN<input id="inv-trn" placeholder="TRN (optional)"></label>
+        <label>Status<select id="inv-status"><option value="draft">Draft</option><option value="sent">Sent</option></select></label>
+      </div>
+      <label>Address<textarea id="inv-address" rows="2" placeholder="Client address (optional)"></textarea></label>
+      <h4>Items</h4>
+      <div class="inv-item-head"><span>Description</span><span>Qty</span><span>Rate (AED)</span><span>Amount</span><span></span></div>
+      <div id="inv-items"></div>
+      <button type="button" class="btn ghost sm" id="inv-add-item">+ Add item</button>
+      <div class="row3">
+        <label>Discount (AED)<input id="inv-discount" type="number" min="0" step="any" value="0"></label>
+        <label>Issue date<input id="inv-issue" type="date"></label>
+        <label>Due date<input id="inv-due" type="date"></label>
+      </div>
+      <label class="consent"><input type="checkbox" id="inv-vat" checked><span>Charge VAT 5%</span></label>
+      <p id="inv-totals"></p>
+      <label>Notes / payment terms<textarea id="inv-notes" rows="3" placeholder="Bank details, payment terms..."></textarea></label>
+      <p id="inv-dlg-msg" class="form-msg"></p>
+      <div class="inv-actions">
+        <button class="btn sm" type="submit">Save invoice</button>
+        <button class="btn ghost sm" type="button" id="inv-pdf">Download PDF</button>
+        <a class="btn ghost sm hidden" id="inv-whatsapp" target="_blank" rel="noopener">WhatsApp client</a>
+        <a class="btn ghost sm hidden" id="inv-email-link">Email client</a>
+        <button class="btn ghost sm danger hidden" type="button" id="inv-delete">Delete invoice</button>
+        <button class="btn ghost sm" type="button" id="inv-close">Close</button>
+      </div>
+      <p class="muted">WhatsApp/email open with the message ready; attach the downloaded PDF manually (WhatsApp links cannot attach files).</p>
+    </form>
+    <div id="inv-payments-wrap" class="hidden">
+      <h4>Payments</h4>
+      <p id="inv-paid-line"></p>
+      <div id="inv-pay-list"></div>
+      <form id="inv-pay-form">
+        <div class="row3">
+          <label>Amount (AED)<input id="inv-pay-amount" type="number" min="0" step="any" required></label>
+          <label>Date<input id="inv-pay-date" type="date"></label>
+          <label>Method<select id="inv-pay-method">
+            <option value="bank">Bank transfer</option><option value="cash">Cash</option>
+            <option value="card">Card</option><option value="other">Other</option></select></label>
+        </div>
+        <div class="row3">
+          <label>Reference / note<input id="inv-pay-ref" placeholder="Transfer reference..."></label>
+          <label>Payment proof / VAT PDF<input id="inv-pay-proof" type="file" accept="application/pdf,image/png,image/jpeg,image/webp"></label>
+        </div>
+        <button class="btn sm" type="submit">Record payment</button>
+        <span class="muted">Proof file max about 1.5 MB (PDF or image).</span>
+      </form>
+    </div>
+  </div>
+</dialog>
+
 <script src="js/backend-shim.js"></script>
 <script src="js/config.js"></script>
 <script src="js/cms-fields.js"></script>
 <script src="js/admin-cms.js"></script>
 <script src="js/admin-export.js"></script>
+<script src="js/admin-invoices.js"></script>
 <script src="js/admin.js"></script>
 </body></html>

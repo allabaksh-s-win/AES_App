@@ -36,6 +36,9 @@
       ],
       lead_notes: [{ id: "n1", lead_id: "2", body: "Called, asked to follow up with the price list.", author: "demo@example.com", created_at: ago(1) }],
       site_content: [],
+      invoices: [{ id: "i1", invoice_number: "AES-2026-0001", client_name: "Sample Client", client_email: "client@example.com", client_phone: "+971500000009", client_company: "Sample School LLC", client_address: "Dubai, UAE", client_trn: null, items: [{ description: "Edtech programme", qty: 2, rate: 500 }], currency: "AED", discount_amount: 0, vat_enabled: true, vat_rate: 5, subtotal: 1000, vat_amount: 50, total: 1050, issue_date: ymd(-5), due_date: ymd(9), status: "sent", notes: "Bank transfer within 14 days.", created_by: "demo@example.com" }],
+      invoice_payments: [{ id: "pay1", invoice_id: "i1", amount: 500, paid_on: ymd(-1), method: "bank", reference: "Demo transfer", created_by: "demo@example.com" }],
+      invoice_payment_proofs: [],
       posts: [{ id: "p1", created_at: ago(2), post_date: ymd(-2), title: "Sample update: new phonics batch starting", body: "This is a demo post.\n\nSecond paragraph.", image_url: null, published: true }]
     };
     const urls = {};
@@ -91,9 +94,9 @@
   // per person in Users & access (stored in staff.permissions).
   const ROLE_LABELS = { super_admin: "Super Admin", admin: "Admin", content: "Content", staff: "Staff" };
   const FEATURES = [["leads", "Leads (CRM)"], ["content", "Website content"],
-    ["posts", "Updates & news"], ["users", "Users & access"]];
+    ["posts", "Updates & news"], ["invoices", "Invoices"], ["users", "Users & access"]];
   const GROUPS = {
-    all_access: ["leads", "content", "posts", "users"],
+    all_access: ["leads", "content", "posts", "invoices", "users"],
     leads_team: ["leads"],
     leads_and_content: ["leads", "content", "posts"],
     content_team: ["content", "posts"],
@@ -108,7 +111,7 @@
   const groupForFeatures = feats => Object.keys(GROUPS).find(g =>
     GROUPS[g].length === feats.length && GROUPS[g].every(f => feats.includes(f))) || "custom";
   const roleFeatures = role => role === "super_admin" ? FEATURES.map(f => f[0])
-    : role === "admin" ? ["leads", "content", "posts"] : ["content", "posts"];
+    : role === "admin" ? ["leads", "content", "posts", "invoices"] : ["content", "posts"];
   const effectiveFeatures = u => u.role === "super_admin" ? FEATURES.map(f => f[0])
     : Array.isArray(u.permissions) ? u.permissions : roleFeatures(u.role);
   const canSeeLeads = () => myFeatures.includes("leads");
@@ -143,6 +146,8 @@
       if (canSeeLeads()) load();
       if (window.AESAdminCms && (myFeatures.includes("content") || myFeatures.includes("posts")))
         AESAdminCms.init(sb, me, myFeatures);
+      if (window.AESInvoices && myFeatures.includes("invoices"))
+        AESInvoices.init(sb, me);
     } catch (err) {
       // Always fall back to the sign-in form instead of a blank page.
       console.error("AES admin session check failed:", err);
@@ -167,6 +172,7 @@
     ALL_TABS.forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== tab));
     if (tab === "dashboard") renderDashboard();
     if (tab === "users") loadUsers();
+    if (tab === "invoices" && window.AESInvoices) AESInvoices.reload();
   }
 
   // ---- Dashboard overview ----
@@ -230,6 +236,7 @@
     if (hasLeads) actions.push(["leads", "Open Leads (CRM)"], ["__excel", "Export Excel"], ["__pdf", "PDF report"]);
     if (myFeatures.includes("content")) actions.push(["content", "Edit website content"]);
     if (myFeatures.includes("posts")) actions.push(["posts", "Add an update"]);
+    if (myFeatures.includes("invoices")) actions.push(["invoices", "Invoices"]);
     if (myFeatures.includes("users")) actions.push(["users", "Manage users & access"]);
     actions.push(["__site", "View live website"]);
     $("#dash-actions").innerHTML = actions.map(([go, text]) =>

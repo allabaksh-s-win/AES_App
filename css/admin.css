@@ -74,3 +74,18 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 .dash-actions{display:flex;flex-wrap:wrap;gap:10px}
 #add-lead-body{padding:18px 20px;display:grid;gap:12px;max-height:75vh;overflow:auto}
 #add-lead-body label{font-size:.82rem;color:var(--muted);display:grid;gap:4px}
+
+/* Invoices */
+#inv-dlg{width:min(860px,96vw)}
+#inv-body{padding:18px 20px;display:grid;gap:12px;max-height:78vh;overflow:auto}
+#inv-body label{font-size:.82rem;color:var(--muted);display:grid;gap:4px}
+#inv-form{display:grid;gap:12px}
+.inv-item,.inv-item-head{display:grid;grid-template-columns:1fr 80px 130px 110px 40px;gap:8px;align-items:center;margin-bottom:8px}
+.inv-item-head{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.inv-item .ii-amount{font-weight:600;text-align:right}
+.inv-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#inv-pay-list{display:grid;gap:8px;margin-bottom:12px}
+.inv-pay-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.inv-pay-acts label.btn{cursor:pointer}
+#inv-pay-form{display:grid;gap:10px}
+@media(max-width:700px){.inv-item,.inv-item-head{grid-template-columns:1fr 64px 100px 90px 36px}}
