@@ -60,7 +60,8 @@ work without a separate storage bucket.
 
 ## Invoices
 
-Run `migrations/20261225160000_invoices.sql` once in the SQL Editor
+Run `migrations/20261225160000_invoices.sql` and then
+`migrations/20261226090000_invoice_supply_date.sql` once in the SQL Editor
 (production branch), then deploy/promote the site so the new admin code is
 the Active deployment. This adds the **Invoices** tab and the `invoices`
 permission:
@@ -72,8 +73,20 @@ permission:
 - Access is enforced by row-level security (`has_feature('invoices')`),
   not just by hiding the tab.
 
+**VAT status:** AES is not VAT registered yet (registration in progress),
+so PDFs are titled **INVOICE** (not Tax Invoice), print no TRN, and VAT
+defaults off — do not charge VAT or print the Corporate Tax TRN as a VAT
+TRN. The supplier block (legal name, address, licence info) and VAT status
+are editable in **Invoices > Supplier / VAT settings** (stored in the
+`invoice_settings` table, invoices-permission only). When the VAT
+certificate arrives, switch **VAT registered** on there and enter the VAT
+TRN: PDFs then become **TAX INVOICE** with the supplier TRN, a per-line
+VAT % column and a Taxable amount line, and VAT defaults on for new
+invoices. No code change needed.
+
 In the tab: create an invoice (client details, items, fixed-amount
-discount in AED, VAT 5% on/off, issue/due dates, notes). Invoice numbers
+discount in AED, VAT 5% on/off, issue date, date of supply, due date,
+notes). Invoice numbers
 are automatic (`AES-YYYY-NNNN`). Download the AES-branded PDF, then share
 it: the WhatsApp/email buttons open a ready-written message — attach the
 downloaded PDF manually, as WhatsApp links cannot attach files. Search by

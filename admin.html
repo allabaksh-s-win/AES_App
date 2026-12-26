@@ -165,6 +165,23 @@
     </table></div>
     <p id="inv-empty" class="muted hidden">No invoices match.</p>
     <p id="inv-msg" class="form-msg"></p>
+    <details id="sup-wrap">
+      <summary><b>Supplier / VAT settings</b> <span class="muted">(printed on every invoice PDF)</span></summary>
+      <form id="sup-form">
+        <div class="row2">
+          <label>Supplier legal name<input id="sup-name" placeholder="AES Edu Marketing Events Network (FZE)"></label>
+          <label>Licence info<input id="sup-licence" placeholder="Licensed by Sharjah Research Technology and Innovation Park"></label>
+        </div>
+        <label>Supplier address<textarea id="sup-address" rows="2" placeholder="A39, Ghoroob, Mirdiff, Dubai, UAE"></textarea></label>
+        <div class="row2">
+          <label class="consent"><input type="checkbox" id="sup-vat-registered"><span>VAT registered (switch on only when the VAT certificate arrives)</span></label>
+          <label>VAT TRN<input id="sup-vat-trn" placeholder="15-digit VAT TRN (leave blank until registered)"></label>
+        </div>
+        <p class="muted" id="sup-note"></p>
+        <p id="sup-msg" class="form-msg"></p>
+        <button class="btn sm" type="submit">Save supplier settings</button>
+      </form>
+    </details>
   </div>
 </div>
 
@@ -239,9 +256,10 @@
       <div class="row3">
         <label>Discount (AED)<input id="inv-discount" type="number" min="0" step="any" value="0"></label>
         <label>Issue date<input id="inv-issue" type="date"></label>
+        <label>Date of supply<input id="inv-supply" type="date"></label>
         <label>Due date<input id="inv-due" type="date"></label>
       </div>
-      <label class="consent"><input type="checkbox" id="inv-vat" checked><span>Charge VAT 5%</span></label>
+      <label class="consent"><input type="checkbox" id="inv-vat"><span>Charge VAT 5% (only once AES is VAT registered — see Supplier / VAT settings)</span></label>
       <p id="inv-totals"></p>
       <label>Notes / payment terms<textarea id="inv-notes" rows="3" placeholder="Bank details, payment terms..."></textarea></label>
       <p id="inv-dlg-msg" class="form-msg"></p>

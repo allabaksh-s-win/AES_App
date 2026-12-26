@@ -4,7 +4,13 @@
 //
 // Money rules (also in SETUP.md):
 // - Currency AED. Discount is a fixed amount in AED (not a percentage).
-// - VAT 5% toggle per invoice (default on), charged on (subtotal - discount).
+// - AES is NOT VAT registered yet (registration in progress), so PDFs are
+//   titled "INVOICE", print no TRN, and VAT defaults OFF. Supplier / VAT
+//   settings are editable in the Invoices tab (invoice_settings table);
+//   when VAT registered is switched on there AND a VAT TRN is entered,
+//   PDFs become "TAX INVOICE" with the supplier TRN and VAT defaults on.
+//   Never print the Corporate Tax TRN as a VAT TRN.
+// - VAT 5% toggle per invoice, charged on (subtotal - discount).
 // - Stored status is only draft/sent. Partially Paid, Paid and Overdue are
 //   derived from recorded payments and the due date.
 // - Invoice numbers AES-YYYY-NNNN are generated from the highest existing
@@ -12,7 +18,18 @@
 //   creation retries with the next number if two people save at once.
 (function () {
   "use strict";
-  const COMPANY = "AES Edu Marketing Events Network FZE";
+  // Supplier defaults; overridden by the invoice_settings row when present.
+  const SUPPLIER_DEFAULTS = {
+    legal_name: "AES Edu Marketing Events Network (FZE)",
+    trading_name: "AES Empowers",
+    address: "A39, Ghoroob, Mirdiff, Dubai, UAE",
+    licence_info: "Licensed by Sharjah Research Technology and Innovation Park",
+    vat_registered: false,
+    vat_trn: ""
+  };
+  let supplier = Object.assign({}, SUPPLIER_DEFAULTS);
+  const vatActive = sup => !!(sup && sup.vat_registered &&
+    String(sup.vat_trn || "").trim());
   const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
   const money = n => "AED " + round2(n).toLocaleString("en-AE",
     { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -74,7 +91,9 @@
   }
 
   // Returns the PDF as a string. Portrait A4 (595 x 842 pt).
-  function buildInvoicePdf(inv, payments) {
+  function buildInvoicePdf(inv, payments, sup) {
+    sup = Object.assign({}, SUPPLIER_DEFAULTS, sup || supplier);
+    const isTaxInvoice = vatActive(sup);
     const items = Array.isArray(inv.items) ? inv.items : [];
     const totals = computeTotals(items, inv.discount_amount, inv.vat_enabled, inv.vat_rate);
     const paid = paidFor(inv, payments);
@@ -82,12 +101,17 @@
     const L = []; // {t, x, size, bold, gap, align right edge}
     const add = (t, o) => L.push(Object.assign({ t, x: 48, size: 10.5, gap: 15 }, o || {}));
 
-    add(COMPANY, { size: 16, bold: true, gap: 22 });
-    add("AES Empowers", { size: 11, gap: 16 });
-    add("TAX INVOICE", { size: 20, bold: true, gap: 30 });
+    add(sup.legal_name, { size: 16, bold: true, gap: 22 });
+    if (sup.trading_name) add(sup.trading_name, { size: 11, gap: 16 });
+    if (sup.address) wrap(sup.address, 72).forEach(l => add(l));
+    if (sup.licence_info) wrap(sup.licence_info, 72).forEach(l => add(l));
+    if (isTaxInvoice) add("TRN: " + String(sup.vat_trn).trim());
+    add(isTaxInvoice ? "TAX INVOICE" : "INVOICE", { size: 20, bold: true, gap: 30 });
     add("Invoice number: " + inv.invoice_number, { bold: true });
     add("Issue date: " + (inv.issue_date || "-") +
         "    Due date: " + (inv.due_date || "-"));
+    if (inv.date_of_supply && inv.date_of_supply !== inv.issue_date)
+      add("Date of supply: " + inv.date_of_supply);
     add("Status: " + STATUS_LABELS[displayStatus(inv, payments)], { gap: 22 });
     add("Billed to", { bold: true, size: 12, gap: 17 });
     add(inv.client_name || "", { bold: true });
@@ -98,17 +122,25 @@
     if (inv.client_trn) add("TRN: " + inv.client_trn);
     add("", { gap: 14 });
 
-    // Items table: Description | Qty | Rate | Amount (right edges 330/390/465/547)
+    // Items table: Description | Qty | Rate | [VAT %] | Amount (AED)
+    const showVat = !!inv.vat_enabled;
     add("Description", { bold: true });
-    L[L.length - 1].cols = [["Qty", 390], ["Rate", 465], ["Amount", 547]];
+    L[L.length - 1].cols = showVat
+      ? [["Qty", 360], ["Rate", 430], ["VAT %", 480], ["Amount", 547]]
+      : [["Qty", 390], ["Rate", 465], ["Amount", 547]];
     items.forEach(it => {
-      const desc = wrap(it.description || "", 52);
+      const desc = wrap(it.description || "", showVat ? 46 : 52);
       desc.forEach((l, i) => {
         add(l, { gap: 14 });
-        if (i === 0) L[L.length - 1].cols = [
-          [String(Number(it.qty) || 0), 390],
-          [money(it.rate).replace("AED ", ""), 465],
-          [money((Number(it.qty) || 0) * (Number(it.rate) || 0)).replace("AED ", ""), 547]];
+        if (i === 0) {
+          const cols = [
+            [String(Number(it.qty) || 0), showVat ? 360 : 390],
+            [money(it.rate).replace("AED ", ""), showVat ? 430 : 465]];
+          if (showVat) cols.push([String(Number(inv.vat_rate) || 5) + "%", 480]);
+          cols.push([money((Number(it.qty) || 0) * (Number(it.rate) || 0))
+            .replace("AED ", ""), 547]);
+          L[L.length - 1].cols = cols;
+        }
       });
     });
     if (!items.length) add("(no items)");
@@ -120,7 +152,10 @@
     };
     totalLine("Subtotal", money(totals.subtotal));
     if (totals.discount > 0) totalLine("Discount", "- " + money(totals.discount));
-    if (inv.vat_enabled) totalLine("VAT (" + (Number(inv.vat_rate) || 5) + "%)", money(totals.vat));
+    if (inv.vat_enabled) {
+      totalLine("Taxable amount", money(totals.taxable));
+      totalLine("VAT (" + (Number(inv.vat_rate) || 5) + "%)", money(totals.vat));
+    }
     totalLine("Total", money(totals.total), true);
     totalLine("Amount paid", money(paid));
     totalLine("Balance due", money(balance), true);
@@ -131,7 +166,7 @@
     }
     add("", { gap: 18 });
     add("Thank you for your business.", { gap: 15 });
-    add(COMPANY, { size: 9 });
+    add(sup.legal_name, { size: 9 });
 
     // Paginate + emit, brand bar on each page.
     const pages = [[]];
@@ -180,7 +215,7 @@
   }
 
   const api = { computeTotals, paidFor, displayStatus, nextInvoiceNumber,
-    buildInvoicePdf, money, STATUS_LABELS };
+    buildInvoicePdf, money, STATUS_LABELS, SUPPLIER_DEFAULTS, vatActive };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window === "undefined" || typeof document === "undefined") return;
   window.AESInvoices = api;
@@ -196,7 +231,58 @@
     if (m) { m.textContent = t || ""; m.className = "form-msg " + (err ? "err" : "ok"); }
   };
 
+  async function loadSupplier() {
+    try {
+      const { data, error } = await sb.from("invoice_settings").select("*").limit(1);
+      if (!error && data && data[0])
+        supplier = Object.assign({}, SUPPLIER_DEFAULTS, data[0]);
+    } catch (e) { /* settings table not migrated yet: use defaults */ }
+    fillSupplierForm();
+  }
+  function fillSupplierForm() {
+    if (!$("#sup-name")) return;
+    $("#sup-name").value = supplier.legal_name || "";
+    $("#sup-address").value = supplier.address || "";
+    $("#sup-licence").value = supplier.licence_info || "";
+    $("#sup-vat-registered").checked = !!supplier.vat_registered;
+    $("#sup-vat-trn").value = supplier.vat_trn || "";
+    $("#sup-note").textContent = vatActive(supplier)
+      ? "VAT registered: PDFs will say TAX INVOICE with this TRN, VAT defaults on."
+      : "Not VAT registered: PDFs say INVOICE, no TRN printed, VAT defaults off. " +
+        "Switch this on only when the VAT certificate arrives.";
+  }
+  async function saveSupplier(e) {
+    e.preventDefault();
+    const row = {
+      id: 1,
+      legal_name: $("#sup-name").value.trim() || SUPPLIER_DEFAULTS.legal_name,
+      trading_name: "AES Empowers",
+      address: $("#sup-address").value.trim(),
+      licence_info: $("#sup-licence").value.trim(),
+      vat_registered: $("#sup-vat-registered").checked,
+      vat_trn: $("#sup-vat-trn").value.trim(),
+      updated_at: new Date().toISOString(), updated_by: me
+    };
+    if (row.vat_registered && !row.vat_trn) {
+      $("#sup-msg").textContent = "Enter the VAT TRN from the VAT certificate, or switch VAT registered off.";
+      return;
+    }
+    $("#sup-msg").textContent = "Saving...";
+    let { error } = await sb.from("invoice_settings").update(row).eq("id", 1);
+    if (!error) {
+      const check = await sb.from("invoice_settings").select("id").limit(1);
+      if (!check.data || !check.data.length)
+        ({ error } = await sb.from("invoice_settings").insert(row));
+    }
+    if (error) { $("#sup-msg").textContent = "Could not save: " + error.message +
+      " (has the latest invoices SQL been run?)"; return; }
+    supplier = Object.assign({}, SUPPLIER_DEFAULTS, row);
+    fillSupplierForm();
+    $("#sup-msg").textContent = "Supplier settings saved.";
+  }
+
   async function load() {
+    loadSupplier();
     const [invRes, payRes] = await Promise.all([
       sb.from("invoices").select("*").order("issue_date", { ascending: false }).limit(2000),
       sb.from("invoice_payments").select("*").order("paid_on").limit(5000)
@@ -283,7 +369,8 @@
     $("#inv-totals").innerHTML =
       `Subtotal <b>${esc(money(t.subtotal))}</b>` +
       (t.discount ? ` &middot; Discount <b>- ${esc(money(t.discount))}</b>` : "") +
-      ($("#inv-vat").checked ? ` &middot; VAT 5% <b>${esc(money(t.vat))}</b>` : "") +
+      ($("#inv-vat").checked ? ` &middot; Taxable amount <b>${esc(money(t.taxable))}</b>` +
+        ` &middot; VAT 5% <b>${esc(money(t.vat))}</b>` : "") +
       ` &middot; Total <b>${esc(money(t.total))}</b>`;
     return t;
   }
@@ -302,8 +389,9 @@
     $("#inv-items").innerHTML =
       ((inv && inv.items && inv.items.length) ? inv.items : [{}]).map(itemRow).join("");
     $("#inv-discount").value = inv?.discount_amount ?? 0;
-    $("#inv-vat").checked = inv ? !!inv.vat_enabled : true;
+    $("#inv-vat").checked = inv ? !!inv.vat_enabled : vatActive(supplier);
     $("#inv-issue").value = inv?.issue_date || today();
+    $("#inv-supply").value = inv?.date_of_supply || inv?.issue_date || today();
     $("#inv-due").value = inv?.due_date || "";
     $("#inv-status").value = inv?.status || "draft";
     $("#inv-notes").value = inv?.notes || "";
@@ -330,6 +418,7 @@
       discount_amount: t.discount, vat_enabled: $("#inv-vat").checked, vat_rate: 5,
       subtotal: t.subtotal, vat_amount: t.vat, total: t.total,
       issue_date: $("#inv-issue").value || today(),
+      date_of_supply: $("#inv-supply").value || $("#inv-issue").value || today(),
       due_date: $("#inv-due").value || null,
       status: $("#inv-status").value,
       notes: $("#inv-notes").value.trim() || null,
@@ -396,7 +485,7 @@
     const paid = paidFor(current, payments);
     const balance = round2((Number(current.total) || 0) - paid);
     const text = `Hello ${current.client_name}, please find invoice ${current.invoice_number} ` +
-      `from ${COMPANY}. Total ${money(current.total)}` +
+      `from ${supplier.legal_name}. Total ${money(current.total)}` +
       (balance > 0 ? `, balance due ${money(balance)}` : ", paid in full") +
       (current.due_date ? `, due ${current.due_date}` : "") +
       `. I am attaching the PDF here. Thank you.`;
@@ -406,7 +495,7 @@
     wa.href = "https://wa.me/" + phone + "?text=" + encodeURIComponent(text);
     wa.classList.toggle("hidden", !phone);
     mail.href = "mailto:" + encodeURIComponent(current.client_email || "") +
-      "?subject=" + encodeURIComponent("Invoice " + current.invoice_number + " - " + COMPANY) +
+      "?subject=" + encodeURIComponent("Invoice " + current.invoice_number + " - " + supplier.legal_name) +
       "&body=" + encodeURIComponent(text + "\n\n(Please attach the downloaded PDF.)");
     mail.classList.toggle("hidden", !current.client_email);
   }
@@ -471,6 +560,7 @@
     statusSel.innerHTML = '<option value="">All statuses</option>' +
       Object.entries(STATUS_LABELS).map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
     ["#inv-q", "#inv-f-status"].forEach(s => $(s).addEventListener("input", render));
+    if ($("#sup-form")) $("#sup-form").addEventListener("submit", saveSupplier);
     $("#inv-reload").addEventListener("click", load);
     $("#inv-new").addEventListener("click", () => openEditor(null));
     $("#inv-rows").addEventListener("click", e => {

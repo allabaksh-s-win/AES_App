@@ -36,7 +36,7 @@
       ],
       lead_notes: [{ id: "n1", lead_id: "2", body: "Called, asked to follow up with the price list.", author: "demo@example.com", created_at: ago(1) }],
       site_content: [],
-      invoices: [{ id: "i1", invoice_number: "AES-2026-0001", client_name: "Sample Client", client_email: "client@example.com", client_phone: "+971500000009", client_company: "Sample School LLC", client_address: "Dubai, UAE", client_trn: null, items: [{ description: "Edtech programme", qty: 2, rate: 500 }], currency: "AED", discount_amount: 0, vat_enabled: true, vat_rate: 5, subtotal: 1000, vat_amount: 50, total: 1050, issue_date: ymd(-5), due_date: ymd(9), status: "sent", notes: "Bank transfer within 14 days.", created_by: "demo@example.com" }],
+      invoices: [{ id: "i1", invoice_number: "AES-2026-0001", client_name: "Sample Client", client_email: "client@example.com", client_phone: "+971500000009", client_company: "Sample School LLC", client_address: "Dubai, UAE", client_trn: null, items: [{ description: "Edtech programme", qty: 2, rate: 500 }], currency: "AED", discount_amount: 0, vat_enabled: false, vat_rate: 5, subtotal: 1000, vat_amount: 0, total: 1000, issue_date: ymd(-5), date_of_supply: ymd(-5), due_date: ymd(9), status: "sent", notes: "Bank transfer within 14 days.", created_by: "demo@example.com" }],
       invoice_payments: [{ id: "pay1", invoice_id: "i1", amount: 500, paid_on: ymd(-1), method: "bank", reference: "Demo transfer", created_by: "demo@example.com" }],
       invoice_payment_proofs: [],
       posts: [{ id: "p1", created_at: ago(2), post_date: ymd(-2), title: "Sample update: new phonics batch starting", body: "This is a demo post.\n\nSecond paragraph.", image_url: null, published: true }]
