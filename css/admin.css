@@ -94,3 +94,22 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 #sup-wrap{margin-top:18px;border:1px solid var(--line,#ddd);border-radius:10px;padding:12px 14px}
 #sup-form{display:grid;gap:12px;margin-top:12px}
 #sup-form label{font-size:.82rem;color:var(--muted);display:grid;gap:4px}
+
+/* CRM Phase 1: full lead form, temperature, commercial summary */
+#add-lead-dlg{width:min(920px,96vw)}
+#dlg{width:min(760px,96vw)}
+.crm-sec{margin:6px 0 0;font-size:.95rem;color:var(--brand)}
+.crm-notice{background:#fff3cd;color:#664d03;border-radius:10px;padding:10px 14px;font-size:.9rem;font-weight:600}
+.temp-row{display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:.88rem}
+.temp-row>span{font-size:.82rem;color:var(--muted)}
+.temp-row label{display:flex;gap:5px;align-items:center}
+.temp-row input{width:auto}
+.pill.hot{background:#fde3e0;color:#b3261e;font-weight:700}
+.pill.warm{background:#fff0d6;color:#8a5a00;font-weight:600}
+.pill.cold{background:#e1ecfb;color:#2456a6}
+.comm{font-size:.85rem;white-space:nowrap}
+.comm .out{color:#b3261e;font-weight:700}
+.comm .paid{color:#1e7d32;font-weight:600}
+#al-outstanding,#al-discount{background:var(--bg-alt);font-weight:600}
+.kv{grid-template-columns:170px 1fr}
+@media(max-width:700px){.kv{grid-template-columns:120px 1fr}}

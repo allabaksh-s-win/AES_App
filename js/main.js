@@ -14,7 +14,7 @@ if(counters.length&&'IntersectionObserver' in window){
     const el=e.target,end=parseInt(el.dataset.target,10),suf=el.dataset.suffix||'';
     if(!isFinite(end))return;                       // non-numeric value: leave the text as is
     let n=0;const step=Math.max(1,Math.ceil(end/60));
-    const t=setInterval(()=>{n=Math.min(end,n+step);el.textContent=n+suf;if(n>=end)clearInterval(t)},25);
+    const t=setInterval(()=>{n=Math.min(end,n+step);el.textContent=n.toLocaleString('en-US')+suf;if(n>=end)clearInterval(t)},25);
   }),{threshold:.4});
   counters.forEach(c=>io.observe(c));
 }

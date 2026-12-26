@@ -7,18 +7,33 @@
   window.AES_CMS = { values: vals, get: k => vals[k] };
   const CACHE = "aes_cms_v1";
   const safeUrl = u => typeof u === "string" && (/^https:\/\//i.test(u) || /^assets\//.test(u)) && !/["'()\\\s]/.test(u);
+  // Phase 1: ignore exact pre-Phase-1 seeded values so stale CMS rows cannot revert
+  // the new Web Services / impact / founder copy. Any different admin edit still applies.
+  const LEGACY = {
+    svc1_title: ["Edtech Services"],
+    founder_eyebrow: ["About AES Founder / Director"],
+    services_eyebrow: ["Technology"],
+    stat_students: ["5K+"], stat_events: ["100+"], stat_ventures: ["6"], stat_years: ["10+"],
+    stat_students_label: ["Trained Students"], stat_events_label: ["Events & Workshops"],
+    stat_ventures_label: ["Ventures"], stat_years_label: ["Years of Experience"],
+    csr_heading: ["#AESteach1Millionstudents"], csr_title: ["#AESteach1Millionstudents"]
+  };
+  // Old hero/intro copy named the former service line; match it by pattern.
+  const LEGACY_RE = /specializing in education, IT,|comprehensive IT\b|^\s*IT\s+(Services|solutions)\b/i;
+  const isLegacy = (k, v) => (LEGACY[k] || []).includes(String(v).trim()) ||
+    (["hero_text", "about_blurb", "about_body", "svc2_title", "svc2_text", "services_title", "it_intro"].includes(k) && LEGACY_RE.test(String(v)));
 
   function apply() {
     document.querySelectorAll("[data-cms]").forEach(el => {
-      const k = el.dataset.cms; if (!(k in vals)) return; const v = String(vals[k]);
+      const k = el.dataset.cms; if (!(k in vals) || isLegacy(k, vals[k])) return; const v = String(vals[k]);
       if (el.hasAttribute("data-cms-paras")) {
         el.replaceChildren(...v.split(/\n{2,}/).map(t => t.trim()).filter(Boolean).map(t => { const p = document.createElement("p"); p.textContent = t; return p; }));
       } else el.textContent = v;
       if (el.hasAttribute("data-cms-wa")) el.href = "https://wa.me/" + v.replace(/\D/g, "");
       if (el.hasAttribute("data-cms-mail") && /^[^\s@<>]+@[^\s@<>]+$/.test(v)) el.href = "mailto:" + v;
-      if (el.hasAttribute("data-cms-stat")) {          // "5K+" -> animate to 5, suffix "K+"
-        const m = v.trim().match(/^(\d+)(.*)$/);
-        if (m) { el.dataset.target = m[1]; el.dataset.suffix = m[2]; } else el.dataset.target = "";
+      if (el.hasAttribute("data-cms-stat")) {          // "13,000+" -> animate to 13000, suffix "+"
+        const m = v.trim().match(/^([\d,]+)(.*)$/);
+        if (m) { el.dataset.target = m[1].replace(/,/g, ""); el.dataset.suffix = m[2]; } else el.dataset.target = "";
       }
     });
     document.querySelectorAll("[data-cms-img]").forEach(el => {

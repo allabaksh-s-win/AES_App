@@ -2,9 +2,40 @@
   const cfg = window.AES_CONFIG || {};
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-  const STATUSES = [["new","New"],["contacted","Contacted"],["qualified","Qualified"],["demo_booked","Demo booked"],["won","Won"],["lost","Lost"]];
+  // Status keeps its old values (plus Interested / Connect in future) so
+  // existing leads, filters and reports keep working. Sales stage is the
+  // same journey with "New lead" wording; the two are kept in sync on save.
+  const STATUSES = [["new","New"],["contacted","Contacted"],["interested","Interested"],["qualified","Qualified"],["demo_booked","Demo booked"],["connect_future","Connect in future"],["won","Won"],["lost","Lost"]];
+  const STAGES = [["new_lead","New lead"],["contacted","Contacted"],["interested","Interested"],["qualified","Qualified"],["demo_booked","Demo booked"],["connect_future","Connect in future"],["won","Won"],["lost","Lost"]];
   const INTERESTS = ["Edtech - book a demo for my child","ClassSy / ExamSy (SaaS platforms)","IT services","Events & marketing","Community clubs / membership","Partnership / sponsorship","WhatsApp chat","Other"];
+  const VERTICALS = ["EdTech","Community Clubs & Chapters","Events & Marketing","Milestones","Podcast Chai Shai","Web Services","Ventures","CSR","Other"];
+  const LEAD_SOURCES = ["Website","WhatsApp","Phone call","Walk-in","Event","Referral","Instagram","Facebook","LinkedIn","Google","Partner","Other"];
+  const TEMPS = [["hot","Hot"],["warm","Warm"],["cold","Cold"]];
+  const PAYMENT_TERMS = [["full","Full payment"],["instalments","Instalments"],["recurring","Recurring"]];
+  // Columns added by migrations/20261226140000_crm_phase1.sql. Before that
+  // SQL is run in production, saves retry without them (core lead kept).
+  const CRM_COLUMNS = ["company_name","designation","lead_source","business_vertical","project_package","lead_temperature","sales_stage","original_package_price","quoted_amount","final_confirmed_amount","amount_received","payment_terms","payment_due_date","instalment_count","instalment_amount"];
+  const CRM_SETUP_NOTICE = "Run CRM setup SQL to save commercial details (Amplify SQL Editor, production branch: migrations/20261226140000_crm_phase1.sql).";
   const label = v => (STATUSES.find(s => s[0] === v) || [v, v])[1];
+  const stageLabel = v => (STAGES.find(s => s[0] === v) || [v, label(v)])[1];
+  const tempLabel = v => (TEMPS.find(t => t[0] === v) || [v, v || ""])[1];
+  const termsLabel = v => (PAYMENT_TERMS.find(t => t[0] === v) || [v, v || ""])[1];
+  const stageForStatus = st => st === "new" ? "new_lead" : (st || "new_lead");
+  const statusForStage = sg => sg === "new_lead" ? "new" : (sg || "new");
+  // Pre-migration the database only accepts the old status list.
+  const legacyStatus = st => ["interested","connect_future"].includes(st) ? "contacted" : st;
+  const num = v => v === null || v === undefined || v === "" ? null : Number(v);
+  const aed = v => v === null || v === undefined || isNaN(Number(v)) ? "-" :
+    "AED " + Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const outstandingOf = l => num(l.final_confirmed_amount) === null ? null :
+    num(l.final_confirmed_amount) - (num(l.amount_received) || 0);
+  const discountOf = l => num(l.original_package_price) === null || num(l.final_confirmed_amount) === null ? null :
+    num(l.original_package_price) - num(l.final_confirmed_amount);
+  const isCrmSchemaError = error => {
+    const m = String((error && error.message) || error || "");
+    return /column|schema cache|does not exist|unknown field|pgrst204|42703|check constraint|leads_status_check/i.test(m) ||
+      CRM_COLUMNS.some(c => m.includes(c));
+  };
   const today = () => new Date().toISOString().slice(0, 10);
 
   const demo = new URLSearchParams(location.search).has("demo");
@@ -27,12 +58,13 @@
     const ago = d => new Date(Date.now() - d * 864e5).toISOString(), ymd = d => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
     const T = {
       leads: [
-        { id: "1", created_at: ago(0.1), name: "Sample Parent A", email: "parent.a@example.com", phone: "+971500000001", interest: "Edtech - book a demo for my child", message: "Interested in a phonics demo for my 6 year old.", status: "new", assigned_to: null, follow_up_date: null, source_page: "/index.html", referrer: "https://instagram.com/", utm_source: "instagram", utm_medium: "bio", utm_campaign: "phonics" },
-        { id: "2", created_at: ago(1), name: "Sample Entrepreneur B", email: "b@example.com", phone: "+971500000002", interest: "Events & marketing", message: "Want a stand at your next networking meet.", status: "contacted", assigned_to: "Team member", follow_up_date: ymd(-1), source_page: "/contact.html", referrer: null, utm_source: null, utm_medium: null, utm_campaign: null },
-        { id: "3", created_at: ago(2), name: "Sample School C", email: "c@example.com", phone: null, interest: "ClassSy / ExamSy (SaaS platforms)", message: "We would like a ClassSy demo for our school.", status: "qualified", assigned_to: "Team member", follow_up_date: ymd(3), source_page: "/classsy.html", referrer: "https://google.com/", utm_source: null, utm_medium: null, utm_campaign: null },
-        { id: "4", created_at: ago(3), name: "Sample Parent D", email: null, phone: "+971500000004", interest: "WhatsApp chat", message: "Do you have Arabic classes?", status: "demo_booked", assigned_to: null, follow_up_date: ymd(1), source_page: "/index.html", referrer: null, utm_source: "facebook", utm_medium: "ad", utm_campaign: "back-to-school" },
-        { id: "5", created_at: ago(6), name: "Sample Partner E", email: "e@example.com", phone: "+971500000005", interest: "Partnership / sponsorship", message: "Sponsorship packages please.", status: "won", assigned_to: "Team member", follow_up_date: null, source_page: "/contact.html", referrer: null, utm_source: null, utm_medium: null, utm_campaign: null },
-        { id: "6", created_at: ago(9), name: "Sample Visitor F", email: "f@example.com", phone: null, interest: "IT services", message: "Need a website quote.", status: "lost", assigned_to: null, follow_up_date: null, source_page: "/services.html", referrer: null, utm_source: null, utm_medium: null, utm_campaign: null }
+        { id: "1", created_at: ago(0.1), name: "Sample Parent A", email: "parent.a@example.com", phone: "+971500000001", interest: "Edtech - book a demo for my child", message: "Interested in a phonics demo for my 6 year old.", status: "new", assigned_to: null, follow_up_date: null, source_page: "/index.html", referrer: "https://instagram.com/", utm_source: "instagram", utm_medium: "bio", utm_campaign: "phonics", company_name: null, designation: "Parent", lead_source: "Instagram", business_vertical: "EdTech", project_package: "Phonics 1-to-1", lead_temperature: "hot", sales_stage: "new_lead", original_package_price: 1200, quoted_amount: 1000, final_confirmed_amount: null, amount_received: null, payment_terms: "instalments", payment_due_date: ymd(7), instalment_count: 3, instalment_amount: null },
+        { id: "2", created_at: ago(1), name: "Sample Entrepreneur B", email: "b@example.com", phone: "+971500000002", interest: "Events & marketing", message: "Want a stand at your next networking meet.", status: "interested", assigned_to: "Team member", follow_up_date: ymd(-1), source_page: "/contact.html", referrer: null, utm_source: null, utm_medium: null, utm_campaign: null, company_name: "Sample Ventures LLC", designation: "Founder", lead_source: "Event", business_vertical: "Events & Marketing", project_package: "Founders Documentary Season 2", lead_temperature: "warm", sales_stage: "interested", original_package_price: 15000, quoted_amount: 12000, final_confirmed_amount: null, amount_received: null, payment_terms: "full", payment_due_date: null, instalment_count: null, instalment_amount: null },
+        { id: "3", created_at: ago(2), name: "Sample School C", email: "c@example.com", phone: "+971500000003", interest: "ClassSy / ExamSy (SaaS platforms)", message: "We would like a demo for our school.", status: "qualified", assigned_to: "Team member", follow_up_date: ymd(3), source_page: "/classsy.html", referrer: "https://google.com/", utm_source: null, utm_medium: null, utm_campaign: null, company_name: "Sample School", designation: "Principal", lead_source: "Google", business_vertical: "EdTech", project_package: "School tutoring programme", lead_temperature: "warm", sales_stage: "qualified", original_package_price: null, quoted_amount: 8000, final_confirmed_amount: null, amount_received: null, payment_terms: null, payment_due_date: null, instalment_count: null, instalment_amount: null },
+        { id: "4", created_at: ago(3), name: "Sample Parent D", email: null, phone: "+971500000004", interest: "WhatsApp chat", message: "Do you have Arabic classes?", status: "demo_booked", assigned_to: null, follow_up_date: ymd(1), source_page: "/index.html", referrer: null, utm_source: "facebook", utm_medium: "ad", utm_campaign: "back-to-school", company_name: null, designation: "Parent", lead_source: "WhatsApp", business_vertical: "EdTech", project_package: "Arabic classes", lead_temperature: "hot", sales_stage: "demo_booked", original_package_price: 900, quoted_amount: 900, final_confirmed_amount: 750, amount_received: 250, payment_terms: "instalments", payment_due_date: ymd(10), instalment_count: 3, instalment_amount: 250 },
+        { id: "5", created_at: ago(6), name: "Sample Partner E", email: "e@example.com", phone: "+971500000005", interest: "Partnership / sponsorship", message: "Sponsorship packages please.", status: "won", assigned_to: "Team member", follow_up_date: null, source_page: "/contact.html", referrer: null, utm_source: null, utm_medium: null, utm_campaign: null, company_name: "Sample Holdings", designation: "CEO", lead_source: "Referral", business_vertical: "Ventures", project_package: "Annual sponsorship", lead_temperature: "hot", sales_stage: "won", original_package_price: 25000, quoted_amount: 20000, final_confirmed_amount: 18000, amount_received: 9000, payment_terms: "instalments", payment_due_date: ymd(14), instalment_count: 2, instalment_amount: 9000 },
+        { id: "6", created_at: ago(9), name: "Sample Visitor F", email: "f@example.com", phone: "+971500000006", interest: "IT services", message: "Need a website quote, budget next quarter.", status: "connect_future", assigned_to: null, follow_up_date: ymd(30), source_page: "/services.html", referrer: null, utm_source: null, utm_medium: null, utm_campaign: null, company_name: "Sample Trading", designation: "Manager", lead_source: "Website", business_vertical: "Web Services", project_package: "Company website", lead_temperature: "cold", sales_stage: "connect_future", original_package_price: null, quoted_amount: 6000, final_confirmed_amount: null, amount_received: null, payment_terms: null, payment_due_date: null, instalment_count: null, instalment_amount: null },
+        { id: "7", created_at: ago(12), name: "Sample Guest G", email: "g@example.com", phone: "+971500000007", interest: "Other", message: "Podcast guest enquiry, no reply.", status: "lost", assigned_to: null, follow_up_date: null, source_page: "/podcast.html", referrer: null, utm_source: null, utm_medium: null, utm_campaign: null, company_name: null, designation: null, lead_source: "LinkedIn", business_vertical: "Podcast Chai Shai", project_package: "Chai Shai guest slot", lead_temperature: "cold", sales_stage: "lost", original_package_price: null, quoted_amount: null, final_confirmed_amount: null, amount_received: null, payment_terms: null, payment_due_date: null, instalment_count: null, instalment_amount: null }
       ],
       lead_notes: [{ id: "n1", lead_id: "2", body: "Called, asked to follow up with the price list.", author: "demo@example.com", created_at: ago(1) }],
       site_content: [],
@@ -117,7 +149,9 @@
   const canSeeLeads = () => myFeatures.includes("leads");
 
   const statusOpts = sel => STATUSES.map(([v, l]) => `<option value="${v}"${v === sel ? " selected" : ""}>${l}</option>`).join("");
-  $("#f-status").innerHTML = `<option value="">All statuses</option>` + statusOpts("");
+  $("#f-status").innerHTML = `<option value="">All stages / statuses</option>` + statusOpts("");
+  $("#f-vertical").innerHTML = `<option value="">All verticals</option>` + VERTICALS.map(v => `<option>${esc(v)}</option>`).join("");
+  $("#f-temp").innerHTML = `<option value="">All temperatures</option>` + TEMPS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
   $("#f-interest").innerHTML = `<option value="">All interests</option>` + INTERESTS.map(i => `<option>${esc(i)}</option>`).join("");
   $("#d-status").innerHTML = statusOpts("");
 
@@ -371,56 +405,128 @@
   $("#logout").onclick = async () => { await sb.auth.signOut(); if (demo) location.href = "index.html"; else location.reload(); };
 
   // ---- data ----
+  // Save a lead with the CRM Phase 1 fields. If the production database
+  // does not have those columns yet (setup SQL not run), retry with only
+  // the legacy fields so the core lead is never lost, and tell the user.
+  // Returns { error, usedFallback }.
+  async function saveLeadRow(full, legacy, id) {
+    const attempt = row => id ? sb.from("leads").update(row).eq("id", id) : sb.from("leads").insert(row);
+    const { error } = await attempt(full);
+    if (!error) return { error: null, usedFallback: false };
+    if (!isCrmSchemaError(error)) return { error, usedFallback: false };
+    const retry = await attempt(legacy);
+    return { error: retry.error || null, usedFallback: !retry.error };
+  }
+  const legacyOf = row => {
+    const out = {};
+    Object.keys(row).forEach(k => { if (!CRM_COLUMNS.includes(k)) out[k] = row[k]; });
+    if (out.status) out.status = legacyStatus(out.status);
+    return out;
+  };
   async function load() {
     const { data, error } = await sb.from("leads").select("*").order("created_at", { ascending: false }).limit(2000);
     if (error) { alert("Could not load leads: " + error.message); return; }
-    leads = data; render(); renderDashboard();
+    leads = data || [];
+    // select("*") is safe either way; missing keys mean setup SQL not run.
+    const notice = $("#crm-notice");
+    if (notice) {
+      const missing = leads.length > 0 && !("business_vertical" in leads[0]);
+      notice.classList.toggle("hidden", !missing);
+      if (missing) notice.textContent = "CRM commercial fields are not set up in the database yet. Leads still save as before. " + CRM_SETUP_NOTICE;
+    }
+    render(); renderDashboard();
   }
   const isDue = l => l.follow_up_date && l.follow_up_date <= today() && !["won", "lost"].includes(l.status);
   const filtered = () => {
-    const q = $("#q").value.toLowerCase(), st = $("#f-status").value, it = $("#f-interest").value, due = $("#f-due").checked;
-    return leads.filter(l => (!st || l.status === st) && (!it || l.interest === it) && (!due || isDue(l)) &&
-      (!q || [l.name, l.email, l.phone, l.message, l.utm_source].join(" ").toLowerCase().includes(q)));
+    const q = $("#q").value.toLowerCase(), st = $("#f-status").value, it = $("#f-interest").value,
+      vt = $("#f-vertical").value, tp = $("#f-temp").value, due = $("#f-due").checked;
+    return leads.filter(l => (!st || l.status === st) && (!it || l.interest === it) &&
+      (!vt || l.business_vertical === vt) && (!tp || l.lead_temperature === tp) && (!due || isDue(l)) &&
+      (!q || [l.name, l.company_name, l.designation, l.email, l.phone, l.message, l.business_vertical,
+        l.project_package, l.lead_source, l.utm_source].join(" ").toLowerCase().includes(q)));
   };
   function render() {
     const week = Date.now() - 7 * 864e5, won = leads.filter(l => l.status === "won").length;
+    const outstandingTotal = leads.reduce((sum, l) => sum + Math.max(0, outstandingOf(l) || 0), 0);
+    const wonValue = leads.filter(l => l.status === "won")
+      .reduce((sum, l) => sum + (num(l.final_confirmed_amount) || 0), 0);
     $("#stats").innerHTML = [
       [leads.length, "Total leads"], [leads.filter(l => l.status === "new").length, "New / untouched"],
       [leads.filter(l => new Date(l.created_at) > week).length, "Last 7 days"], [leads.filter(isDue).length, "Follow-ups due"],
-      [won, "Won"], [leads.length ? Math.round(won / leads.length * 100) + "%" : "0%", "Conversion"]
+      [leads.filter(l => l.lead_temperature === "hot").length, "Hot leads"],
+      [won, "Won"], [leads.length ? Math.round(won / leads.length * 100) + "%" : "0%", "Conversion"],
+      [aed(wonValue), "Won value (final)"], [aed(outstandingTotal), "Outstanding (AED)"]
     ].map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("");
     const rows = filtered();
     $("#empty").classList.toggle("hidden", rows.length > 0);
-    $("#rows").innerHTML = rows.map(l => `<tr data-id="${l.id}">
+    $("#rows").innerHTML = rows.map(l => {
+      const out = outstandingOf(l), fin = num(l.final_confirmed_amount), rec = num(l.amount_received);
+      const comm = fin === null && num(l.quoted_amount) === null ? '<span class="muted">-</span>' :
+        `<span class="comm">${fin !== null ? "Final " + aed(fin) : "Quoted " + aed(l.quoted_amount)}` +
+        (rec !== null ? `<br>Received ${aed(rec)}` : "") +
+        (out !== null ? (out > 0 ? `<br><span class="out">Outstanding ${aed(out)}</span>`
+          : `<br><span class="paid">Paid in full</span>`) : "") + "</span>";
+      return `<tr data-id="${l.id}">
       <td>${new Date(l.created_at).toLocaleDateString()}<br><span class="muted">${new Date(l.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></td>
-      <td><b>${esc(l.name)}</b></td>
+      <td><b>${esc(l.name)}</b>${l.company_name ? `<br>${esc(l.company_name)}` : ""}${l.designation ? `<br><span class="muted">${esc(l.designation)}</span>` : ""}</td>
       <td>${l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a><br>` : ""}${l.phone ? `<a target="_blank" rel="noopener" href="https://wa.me/${esc(l.phone.replace(/\D/g, ""))}">${esc(l.phone)}</a>` : ""}</td>
-      <td>${esc(l.interest || "-")}</td>
-      <td><span class="pill">${esc(l.utm_source || (l.referrer ? safeHost(l.referrer) : "direct"))}</span><br><span class="muted">${esc(l.source_page || "")}</span></td>
+      <td>${esc(l.business_vertical || l.interest || "-")}${l.project_package ? `<br><span class="muted">${esc(l.project_package)}</span>` : ""}</td>
+      <td>${l.lead_temperature ? `<span class="pill ${esc(l.lead_temperature)}">${esc(tempLabel(l.lead_temperature))}</span>` : '<span class="muted">-</span>'}</td>
+      <td><span class="pill">${esc(l.lead_source || l.utm_source || (l.referrer ? safeHost(l.referrer) : "direct"))}</span><br><span class="muted">${esc(l.source_page || "")}</span></td>
       <td><select class="st">${statusOpts(l.status)}</select></td>
+      <td>${comm}</td>
       <td class="${isDue(l) ? "due" : ""}">${esc(l.follow_up_date || "-")}</td>
-      <td><button class="btn ghost sm open">Open</button></td></tr>`).join("");
+      <td><button class="btn ghost sm open">Open</button> <button class="btn ghost sm edit">Edit</button></td></tr>`;
+    }).join("");
   }
   const safeHost = u => { try { return new URL(u).hostname; } catch (e) { return "referral"; } };
-  ["#q", "#f-status", "#f-interest", "#f-due"].forEach(s => $(s).addEventListener("input", render));
+  ["#q", "#f-status", "#f-interest", "#f-vertical", "#f-temp", "#f-due"].forEach(s => $(s).addEventListener("input", render));
   $("#reload").onclick = load;
 
   $("#rows").addEventListener("change", async e => {
     if (!e.target.classList.contains("st")) return;
     const id = e.target.closest("tr").dataset.id, status = e.target.value;
-    const { error } = await sb.from("leads").update({ status }).eq("id", id);
-    if (error) return alert(error.message);
-    leads.find(l => l.id === id).status = status; render();
+    const full = { status, sales_stage: stageForStatus(status) };
+    const { error, usedFallback } = await saveLeadRow(full, legacyOf(full), id);
+    if (error) { alert(error.message); render(); return; }
+    const lead = leads.find(l => l.id === id);
+    lead.status = usedFallback ? legacyStatus(status) : status;
+    if (!usedFallback) lead.sales_stage = full.sales_stage;
+    if (usedFallback) alert("Status saved" + (lead.status !== status ? " as " + label(lead.status) : "") + ". " + CRM_SETUP_NOTICE);
+    render();
   });
-  $("#rows").addEventListener("click", e => { if (e.target.classList.contains("open")) openLead(e.target.closest("tr").dataset.id); });
+  $("#rows").addEventListener("click", e => {
+    const tr = e.target.closest("tr"); if (!tr) return;
+    if (e.target.classList.contains("open")) openLead(tr.dataset.id);
+    if (e.target.classList.contains("edit")) openEditLead(tr.dataset.id);
+  });
 
   // ---- detail dialog ----
   async function openLead(id) {
     current = leads.find(l => l.id === id); const l = current;
     $("#d-name").textContent = l.name;
-    $("#d-info").innerHTML = [["Email", l.email], ["Phone", l.phone], ["Interest", l.interest], ["Message", l.message],
-      ["Page", l.source_page], ["Referrer", l.referrer], ["Campaign", [l.utm_source, l.utm_medium, l.utm_campaign].filter(Boolean).join(" / ")],
-      ["Received", new Date(l.created_at).toLocaleString()]].map(([k, v]) => `<span class="k">${k}</span><span>${esc(v || "-")}</span>`).join("");
+    const out = outstandingOf(l), disc = discountOf(l);
+    $("#d-info").innerHTML = [
+      ["Company", l.company_name], ["Designation", l.designation],
+      ["Email", l.email], ["Phone / WhatsApp", l.phone],
+      ["Lead source", l.lead_source], ["Business vertical", l.business_vertical],
+      ["Project / package", l.project_package], ["Interest", l.interest],
+      ["Temperature", l.lead_temperature ? tempLabel(l.lead_temperature) : null],
+      ["Sales stage", stageLabel(l.sales_stage || stageForStatus(l.status))],
+      ["Original package price", num(l.original_package_price) !== null ? aed(l.original_package_price) : null],
+      ["Amount quoted", num(l.quoted_amount) !== null ? aed(l.quoted_amount) : null],
+      ["Final confirmed amount", num(l.final_confirmed_amount) !== null ? aed(l.final_confirmed_amount) : null],
+      ["Amount received", num(l.amount_received) !== null ? aed(l.amount_received) : null],
+      ["Outstanding payment", out !== null ? aed(out) + (out <= 0 ? " (paid in full)" : "") : null],
+      ["Discount from original", disc !== null ? aed(disc) : null],
+      ["Payment terms", l.payment_terms ? termsLabel(l.payment_terms) : null],
+      ["Payment due date", l.payment_due_date],
+      ["Instalments", l.instalment_count ? l.instalment_count + (num(l.instalment_amount) !== null ? " x " + aed(l.instalment_amount) : "") : null],
+      ["Message", l.message], ["Page", l.source_page], ["Referrer", l.referrer],
+      ["Campaign", [l.utm_source, l.utm_medium, l.utm_campaign].filter(Boolean).join(" / ")],
+      ["Received", new Date(l.created_at).toLocaleString()]
+    ].map(([k, v]) => `<span class="k">${k}</span><span>${esc(v || "-")}</span>`).join("");
+    $("#d-msg").textContent = "";
     $("#d-status").value = l.status; $("#d-assigned").value = l.assigned_to || ""; $("#d-follow").value = l.follow_up_date || "";
     $("#d-newnote").value = ""; $("#dlg").showModal(); loadNotes();
   }
@@ -429,11 +535,15 @@
     $("#d-notes").innerHTML = error ? esc(error.message) : data.length ? data.map(n => `<div class="note-item">${esc(n.body)}<small>${esc(n.author || "")} &middot; ${new Date(n.created_at).toLocaleString()}</small></div>`).join("") : '<p class="muted">No notes yet.</p>';
   }
   $("#d-save").onclick = async () => {
-    const patch = { status: $("#d-status").value, assigned_to: $("#d-assigned").value.trim() || null, follow_up_date: $("#d-follow").value || null };
-    const { error } = await sb.from("leads").update(patch).eq("id", current.id);
-    if (error) return alert(error.message);
-    Object.assign(current, patch); render(); $("#dlg").close();
+    const patch = { status: $("#d-status").value, sales_stage: stageForStatus($("#d-status").value),
+      assigned_to: $("#d-assigned").value.trim() || null, follow_up_date: $("#d-follow").value || null };
+    const { error, usedFallback } = await saveLeadRow(patch, legacyOf(patch), current.id);
+    if (error) { $("#d-msg").textContent = error.message; $("#d-msg").className = "form-msg err"; return; }
+    Object.assign(current, usedFallback ? legacyOf(patch) : patch); render();
+    if (usedFallback) { $("#d-msg").textContent = "Saved. " + CRM_SETUP_NOTICE; $("#d-msg").className = "form-msg err"; return; }
+    $("#dlg").close();
   };
+  $("#d-edit").onclick = () => { $("#dlg").close(); openEditLead(current.id); };
   $("#d-addnote").onclick = async () => {
     const body = $("#d-newnote").value.trim(); if (!body) return;
     const { error } = await sb.from("lead_notes").insert({ lead_id: current.id, body, author: me });
@@ -447,11 +557,93 @@
     leads = leads.filter(l => l.id !== current.id); render(); $("#dlg").close();
   };
 
-  // ---- Add a lead manually (admin + all staff) ----
-  $("#al-interest").innerHTML = INTERESTS.map(i => `<option>${esc(i)}</option>`).join("");
+  // ---- Add / edit a lead (same full form; admin + all staff can add,
+  // editing an existing lead needs the Leads tab, enforced by RLS) ----
+  let editingLeadId = null;
+  const opts = (list, blank) => (blank ? `<option value="">${blank}</option>` : "") +
+    list.map(v => Array.isArray(v) ? `<option value="${v[0]}">${esc(v[1])}</option>` : `<option>${esc(v)}</option>`).join("");
+  $("#al-interest").innerHTML = opts(INTERESTS);
+  $("#al-vertical").innerHTML = opts(VERTICALS, "Select vertical *");
+  $("#al-source").innerHTML = opts(LEAD_SOURCES, "Select source");
+  $("#al-stage").innerHTML = opts(STAGES);
   $("#al-status").innerHTML = statusOpts("new");
-  function openAddLead() {
+  $("#al-terms").innerHTML = opts(PAYMENT_TERMS, "Select terms");
+  // Sales stage and status are the same journey; keep them in sync.
+  $("#al-stage").addEventListener("change", e => { $("#al-status").value = statusForStage(e.target.value); });
+  $("#al-status").addEventListener("change", e => { $("#al-stage").value = stageForStatus(e.target.value); });
+
+  const moneyVal = id => { const v = String($(id).value).trim(); return v === "" ? null : Math.max(0, Number(v) || 0); };
+  function updateCommercial() {
+    const draft = { original_package_price: moneyVal("#al-original"),
+      final_confirmed_amount: moneyVal("#al-final"), amount_received: moneyVal("#al-received") };
+    const out = outstandingOf(draft), disc = discountOf(draft);
+    $("#al-outstanding").value = out === null ? "" : aed(out) + (out <= 0 ? " (paid in full)" : "");
+    $("#al-discount").value = disc === null ? "" : aed(disc);
+    const count = Number($("#al-inst-count").value) || 0;
+    const hint = $("#al-inst-hint");
+    const showHint = $("#al-terms").value === "instalments" && count > 0 && out !== null && out > 0;
+    hint.classList.toggle("hidden", !showHint);
+    if (showHint) hint.textContent = "Outstanding " + aed(out) + " over " + count +
+      " instalments = " + aed(Math.round(out / count * 100) / 100) + " each" +
+      (String($("#al-inst-amount").value).trim() ? "." : " (filled in automatically on save if left blank).");
+  }
+  ["#al-original", "#al-quoted", "#al-final", "#al-received", "#al-inst-count", "#al-inst-amount", "#al-terms"]
+    .forEach(id => $(id).addEventListener("input", updateCommercial));
+
+  function resetLeadForm() {
+    $("#add-lead-form").reset();
+    $("#al-interest").selectedIndex = 0;
+    $("#al-stage").value = "new_lead"; $("#al-status").value = "new";
+    $("#al-consent").value = "true";
+    document.querySelector('input[name="al-temp"][value=""]').checked = true;
     $("#al-msg").textContent = "";
+    updateCommercial();
+  }
+  function openAddLead() {
+    editingLeadId = null;
+    resetLeadForm();
+    $("#al-title").textContent = "Add a lead manually";
+    $("#al-save").textContent = "Save lead";
+    $("#add-lead-dlg").showModal();
+  }
+  function setSelectValue(id, value) {
+    const el = $(id);
+    if (value && ![...el.options].some(o => o.value === value))
+      el.insertAdjacentHTML("beforeend", `<option>${esc(value)}</option>`);
+    el.value = value || "";
+  }
+  function openEditLead(id) {
+    const l = leads.find(x => x.id === id); if (!l) return;
+    editingLeadId = id;
+    resetLeadForm();
+    $("#al-title").textContent = "Edit lead";
+    $("#al-save").textContent = "Save changes";
+    $("#al-name").value = l.name || "";
+    $("#al-company").value = l.company_name || "";
+    $("#al-designation").value = l.designation || "";
+    $("#al-phone").value = l.phone || "";
+    $("#al-email").value = l.email || "";
+    setSelectValue("#al-source", l.lead_source || (LEAD_SOURCES.includes(l.utm_source) ? l.utm_source : ""));
+    setSelectValue("#al-vertical", l.business_vertical || "");
+    $("#al-project").value = l.project_package || "";
+    setSelectValue("#al-interest", l.interest || INTERESTS[0]);
+    $("#al-stage").value = l.sales_stage || stageForStatus(l.status);
+    $("#al-status").value = l.status || "new";
+    const temp = document.querySelector(`input[name="al-temp"][value="${l.lead_temperature || ""}"]`);
+    if (temp) temp.checked = true;
+    $("#al-original").value = num(l.original_package_price) ?? "";
+    $("#al-quoted").value = num(l.quoted_amount) ?? "";
+    $("#al-final").value = num(l.final_confirmed_amount) ?? "";
+    $("#al-received").value = num(l.amount_received) ?? "";
+    $("#al-terms").value = l.payment_terms || "";
+    $("#al-paydue").value = l.payment_due_date || "";
+    $("#al-inst-count").value = l.instalment_count ?? "";
+    $("#al-inst-amount").value = num(l.instalment_amount) ?? "";
+    $("#al-assigned").value = l.assigned_to || "";
+    $("#al-follow").value = l.follow_up_date || "";
+    $("#al-consent").value = l.consent ? "true" : "false";
+    $("#al-message").value = l.message || "";
+    updateCommercial();
     $("#add-lead-dlg").showModal();
   }
   $("#add-lead").addEventListener("click", openAddLead);
@@ -459,51 +651,113 @@
   $("#add-lead-form").addEventListener("submit", async e => {
     e.preventDefault();
     const msg = $("#al-msg");
-    const email = $("#al-email").value.trim() || null;
-    const phone = $("#al-phone").value.trim() || null;
-    if (!email && !phone) { msg.textContent = "Please add an email address or a phone number."; msg.className = "form-msg err"; return; }
-    const source = $("#al-source").value.trim();
+    const fail = t => { msg.textContent = t; msg.className = "form-msg err"; };
+    const name = $("#al-name").value.trim(), phone = $("#al-phone").value.trim() || null;
+    const email = $("#al-email").value.trim() || null, vertical = $("#al-vertical").value;
+    if (!name) return fail("Please add the client name.");
+    if (!phone) return fail("Please add a phone / WhatsApp number.");
+    if (!vertical) return fail("Please select the AES business vertical.");
+    const terms = $("#al-terms").value || null;
+    const finalAmt = moneyVal("#al-final"), received = moneyVal("#al-received");
+    let instCount = terms === "instalments" ? (Number($("#al-inst-count").value) || null) : null;
+    let instAmount = terms === "instalments" ? moneyVal("#al-inst-amount") : null;
+    if (terms === "instalments" && instCount && instAmount === null && finalAmt !== null)
+      instAmount = Math.round(Math.max(0, finalAmt - (received || 0)) / instCount * 100) / 100;
+    const status = $("#al-status").value;
     const lead = {
-      name: $("#al-name").value.trim(),
-      email, phone,
+      name, email, phone,
       interest: $("#al-interest").value,
       message: $("#al-message").value.trim() || null,
-      status: $("#al-status").value,
-      assigned_to: $("#al-assigned").value.trim() || null,
+      status, assigned_to: $("#al-assigned").value.trim() || null,
       follow_up_date: $("#al-follow").value || null,
-      source_page: "admin manual entry",
-      utm_source: source ? source.slice(0, 80) : "manual",
-      consent: $("#al-consent").value === "true"
+      consent: $("#al-consent").value === "true",
+      company_name: $("#al-company").value.trim() || null,
+      designation: $("#al-designation").value.trim() || null,
+      lead_source: $("#al-source").value || null,
+      business_vertical: vertical,
+      project_package: $("#al-project").value.trim() || null,
+      lead_temperature: document.querySelector('input[name="al-temp"]:checked')?.value || null,
+      sales_stage: $("#al-stage").value,
+      original_package_price: moneyVal("#al-original"),
+      quoted_amount: moneyVal("#al-quoted"),
+      final_confirmed_amount: finalAmt,
+      amount_received: received,
+      payment_terms: terms,
+      payment_due_date: $("#al-paydue").value || null,
+      instalment_count: instCount,
+      instalment_amount: instAmount
     };
+    if (!editingLeadId) {
+      lead.source_page = "admin manual entry";
+      lead.utm_source = lead.lead_source ? lead.lead_source.slice(0, 80) : "manual";
+    }
     msg.textContent = "Saving..."; msg.className = "form-msg";
-    const { error } = await sb.from("leads").insert(lead);
-    if (error) { msg.textContent = "Could not save lead: " + error.message; msg.className = "form-msg err"; return; }
-    e.target.reset();
-    $("#al-interest").selectedIndex = 0; $("#al-status").value = "new";
+    const { error, usedFallback } = await saveLeadRow(lead, legacyOf(lead), editingLeadId);
+    if (error) return fail("Could not save lead: " + error.message);
+    const wasEdit = !!editingLeadId;
+    editingLeadId = null;
+    resetLeadForm();
     $("#add-lead-dlg").close();
+    if (usedFallback) alert((wasEdit ? "Lead updated" : "Lead saved") +
+      ", but the CRM/commercial details were not saved. " + CRM_SETUP_NOTICE);
     if (canSeeLeads()) { await load(); goTab("leads"); }
-    else alert("Lead saved. Thank you - the team with Leads access will follow up.");
+    else if (!usedFallback) alert("Lead saved. Thank you - the team with Leads access will follow up.");
   });
 
   // ---- Excel + PDF report (respect the current search/filters) ----
+  // js/admin-export.js has fixed columns, so CRM Phase 1 fields ride along
+  // in the exported copies: vertical/project in Interest, stage label in
+  // Status, and the commercial summary appended to Message.
+  const exportRows = rows => rows.map(l => {
+    const out = outstandingOf(l), disc = discountOf(l);
+    const crm = [
+      l.company_name && "Company: " + l.company_name,
+      l.designation && "Designation: " + l.designation,
+      l.lead_source && "Lead source: " + l.lead_source,
+      l.business_vertical && "Vertical: " + l.business_vertical,
+      l.project_package && "Project/package: " + l.project_package,
+      l.lead_temperature && "Temperature: " + tempLabel(l.lead_temperature),
+      "Stage: " + stageLabel(l.sales_stage || stageForStatus(l.status)),
+      num(l.original_package_price) !== null && "Original: " + aed(l.original_package_price),
+      num(l.quoted_amount) !== null && "Quoted: " + aed(l.quoted_amount),
+      num(l.final_confirmed_amount) !== null && "Final: " + aed(l.final_confirmed_amount),
+      num(l.amount_received) !== null && "Received: " + aed(l.amount_received),
+      out !== null && "Outstanding: " + aed(out),
+      disc !== null && "Discount: " + aed(disc),
+      l.payment_terms && "Terms: " + termsLabel(l.payment_terms),
+      l.payment_due_date && "Payment due: " + l.payment_due_date,
+      l.instalment_count && "Instalments: " + l.instalment_count +
+        (num(l.instalment_amount) !== null ? " x " + aed(l.instalment_amount) : "")
+    ].filter(Boolean).join(" | ");
+    return { ...l,
+      interest: [l.business_vertical, l.project_package].filter(Boolean).join(" - ") || l.interest,
+      status: label(l.status),
+      page_url: l.source_page || "",
+      message: [l.message, crm].filter(Boolean).join("\n") };
+  });
   $("#export-excel").onclick = () => {
-    if (window.AESExport) AESExport.excel(filtered());
+    if (window.AESExport) AESExport.excel(exportRows(filtered()));
   };
   $("#export-pdf").onclick = () => {
     if (!window.AESExport) return;
     const rows = filtered();
-    const countBy = key => {
+    const countBy = (key, fmt) => {
       const counts = {};
-      rows.forEach(l => { const k = l[key] || "(blank)"; counts[k] = (counts[k] || 0) + 1; });
+      rows.forEach(l => { const k = (fmt ? fmt(l[key]) : l[key]) || "(blank)"; counts[k] = (counts[k] || 0) + 1; });
       return Object.entries(counts).sort((a, b) => b[1] - a[1])
         .map(([k, v]) => `${k}: ${v}`).join(", ") || "none";
     };
-    AESExport.pdf(rows, [
+    AESExport.pdf(exportRows(rows), [
       ["Total leads (all)", leads.length],
       ["Leads in this report (current filters)", rows.length],
       ["Follow-ups due", rows.filter(isDue).length],
-      ["By status", countBy("status")],
-      ["By interest", countBy("interest")]
+      ["By stage / status", countBy("status", label)],
+      ["By vertical", countBy("business_vertical")],
+      ["By temperature", countBy("lead_temperature", tempLabel)],
+      ["By interest", countBy("interest")],
+      ["Outstanding total (AED)", aed(rows.reduce((sum, l) => sum + Math.max(0, outstandingOf(l) || 0), 0))],
+      ["Won value, final confirmed (AED)", aed(rows.filter(l => l.status === "won")
+        .reduce((sum, l) => sum + (num(l.final_confirmed_amount) || 0), 0))]
     ]);
   };
 

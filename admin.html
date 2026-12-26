@@ -48,9 +48,12 @@
   <!-- LEADS -->
   <div class="wrap hidden" id="tab-leads">
     <div class="stats-row" id="stats"></div>
+    <p id="crm-notice" class="crm-notice hidden"></p>
     <div class="toolbar">
-      <input id="q" placeholder="Search name, email, phone, message...">
+      <input id="q" placeholder="Search name, company, email, phone, project, message...">
       <select id="f-status"></select>
+      <select id="f-vertical"></select>
+      <select id="f-temp"></select>
       <select id="f-interest"></select>
       <label><input type="checkbox" id="f-due"> Follow-up due</label>
       <button class="btn ghost sm" id="reload">Refresh</button>
@@ -59,7 +62,7 @@
       <button class="btn sm" id="export-pdf">PDF report</button>
     </div>
     <div class="tablewrap"><table>
-      <thead><tr><th>Received</th><th>Name</th><th>Contact</th><th>Interest</th><th>Source</th><th>Status</th><th>Follow-up</th><th></th></tr></thead>
+      <thead><tr><th>Received</th><th>Client</th><th>Contact</th><th>Vertical / project</th><th>Temp</th><th>Source</th><th>Stage / status</th><th>Commercial (AED)</th><th>Follow-up</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
     <p id="empty" class="muted hidden">No leads match.</p>
@@ -187,29 +190,66 @@
 
 
 <dialog id="add-lead-dlg">
-  <form method="dialog" class="dlg-head"><b>Add a lead manually</b><button class="x" aria-label="Close">&times;</button></form>
+  <form method="dialog" class="dlg-head"><b id="al-title">Add a lead manually</b><button class="x" aria-label="Close">&times;</button></form>
   <form id="add-lead-form">
     <div id="add-lead-body">
+      <h4 class="crm-sec">A. Client information</h4>
       <div class="row3">
-        <label>Name<input id="al-name" placeholder="Full name" required></label>
-        <label>Email<input id="al-email" type="email" placeholder="Email"></label>
-        <label>Phone / WhatsApp<input id="al-phone" placeholder="+971 ..."></label>
+        <label>Client name *<input id="al-name" placeholder="Full name" required maxlength="120"></label>
+        <label>Company name<input id="al-company" placeholder="Company (optional)" maxlength="200"></label>
+        <label>Designation<input id="al-designation" placeholder="Founder, CEO, Parent..." maxlength="120"></label>
       </div>
       <div class="row3">
-        <label>Interest<select id="al-interest"></select></label>
+        <label>Phone / WhatsApp *<input id="al-phone" placeholder="+971 ..." required maxlength="40"></label>
+        <label>Email<input id="al-email" type="email" placeholder="Email" maxlength="200"></label>
+        <label>Lead source<select id="al-source"></select></label>
+      </div>
+      <h4 class="crm-sec">B. Business opportunity</h4>
+      <div class="row2">
+        <label>AES business vertical *<select id="al-vertical" required></select></label>
+        <label>Specific project / package<input id="al-project" placeholder="e.g. Founders Documentary Season 2" maxlength="200"></label>
+      </div>
+      <div class="row3">
+        <label>Interest (website)<select id="al-interest"></select></label>
+        <label>Sales stage<select id="al-stage"></select></label>
         <label>Status<select id="al-status"></select></label>
+      </div>
+      <div class="temp-row"><span>Lead temperature</span>
+        <label><input type="radio" name="al-temp" value="hot"> Hot</label>
+        <label><input type="radio" name="al-temp" value="warm"> Warm</label>
+        <label><input type="radio" name="al-temp" value="cold"> Cold</label>
+        <label><input type="radio" name="al-temp" value="" checked> Not set</label>
+      </div>
+      <h4 class="crm-sec">C. Commercial details (AED)</h4>
+      <div class="row3">
+        <label>Original package price<input id="al-original" type="number" min="0" step="any" placeholder="0"></label>
+        <label>Amount quoted<input id="al-quoted" type="number" min="0" step="any" placeholder="0"></label>
+        <label>Final confirmed amount<input id="al-final" type="number" min="0" step="any" placeholder="0"></label>
+      </div>
+      <div class="row3">
+        <label>Amount received<input id="al-received" type="number" min="0" step="any" placeholder="0"></label>
+        <label>Outstanding payment (auto)<input id="al-outstanding" readonly placeholder="-"></label>
+        <label>Discount from original (auto)<input id="al-discount" readonly placeholder="-"></label>
+      </div>
+      <div class="row3">
+        <label>Payment terms<select id="al-terms"></select></label>
+        <label>Payment due date<input id="al-paydue" type="date"></label>
         <label>Assigned to<input id="al-assigned" placeholder="Team member"></label>
       </div>
-      <div class="row3">
+      <div class="row3" id="al-inst-row">
+        <label>Number of instalments<input id="al-inst-count" type="number" min="1" max="60" step="1" placeholder="e.g. 3"></label>
+        <label>Instalment amount (AED)<input id="al-inst-amount" type="number" min="0" step="any" placeholder="Auto if left blank"></label>
         <label>Follow-up date<input id="al-follow" type="date"></label>
-        <label>Source<input id="al-source" placeholder="Phone call, WhatsApp, walk-in, event..."></label>
+      </div>
+      <p class="muted hidden" id="al-inst-hint"></p>
+      <div class="row2">
         <label>Consent
           <select id="al-consent"><option value="true">Yes, agreed to be contacted</option><option value="false">Not recorded</option></select>
         </label>
       </div>
       <label>Message / notes<textarea id="al-message" rows="3" placeholder="What did they ask about?"></textarea></label>
       <p id="al-msg" class="form-msg"></p>
-      <div><button class="btn sm" type="submit">Save lead</button>
+      <div><button class="btn sm" type="submit" id="al-save">Save lead</button>
       <button class="btn ghost sm" type="button" id="al-cancel">Cancel</button></div>
     </div>
   </form>
@@ -224,7 +264,10 @@
       <label>Assigned to<input id="d-assigned" placeholder="Team member"></label>
       <label>Follow-up date<input id="d-follow" type="date"></label>
     </div>
-    <button class="btn sm" id="d-save">Save changes</button> <button class="btn ghost sm danger" id="d-delete">Delete lead</button>
+    <div><button class="btn sm" id="d-edit">Edit lead (full details)</button>
+    <button class="btn ghost sm" id="d-save">Save status / assignment</button>
+    <button class="btn ghost sm danger" id="d-delete">Delete lead</button></div>
+    <p id="d-msg" class="form-msg"></p>
     <h4>Notes</h4>
     <div id="d-notes"></div>
     <textarea id="d-newnote" rows="2" placeholder="Add a note (call outcome, next step...)"></textarea>

@@ -97,3 +97,36 @@ paid, outstanding and VAT collected (VAT counted in proportion to how
 much of each invoice has been paid). Record part/full payments with
 method and reference, and upload the payment proof / VAT receipt PDF or
 image (max about 1.5 MB) to keep with the payment for reference.
+
+## CRM Phase 1 (richer leads)
+
+Run `migrations/20261226140000_crm_phase1.sql` once in the SQL Editor
+(production branch). It is idempotent (safe to re-run) and does not change
+row-level security: the existing leads policies already cover the new
+columns. Until it is run, the admin still saves core lead fields and shows
+"Run CRM setup SQL to save commercial details" instead of failing.
+
+Each lead now has, in the Add/Edit lead form:
+
+- **A. Client information** — client name (required), company, designation,
+  phone/WhatsApp (required), email, lead source dropdown.
+- **B. Business opportunity** — AES business vertical (required: EdTech,
+  Community Clubs & Chapters, Events & Marketing, Milestones, Podcast Chai
+  Shai, Web Services, Ventures, CSR, Other), specific project/package,
+  website interest, sales stage (New lead, Contacted, Interested, Qualified,
+  Demo booked, Connect in future, Won, Lost — kept in sync with the existing
+  status list, which gained Interested and Connect in future), and lead
+  temperature (Hot/Warm/Cold).
+- **C. Commercial details (AED)** — original package price, amount quoted,
+  final confirmed amount, amount received; outstanding (final − received)
+  and discount (original − final) are calculated automatically. Payment
+  terms (Full payment / Instalments / Recurring), payment due date, and
+  instalment count/amount (amount auto-filled from outstanding ÷ count if
+  left blank).
+
+Existing leads can be fully edited (**Edit** in the list, or **Edit lead**
+inside a lead). The list shows vertical/project, temperature and a
+commercial summary, with vertical and temperature filters; summary cards
+add Hot leads, Won value and total Outstanding. Excel/PDF exports include
+the new fields (vertical/project, stage, temperature and the commercial
+summary) for the current filters.
